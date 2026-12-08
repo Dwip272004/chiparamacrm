@@ -21,7 +21,7 @@ export default function JobCalling({ jobId }: { jobId: string }) {
   const callers = useCallers()
   const lots = useQuery({ queryKey: ['job-lots', jobId], queryFn: () => unwrap<Lot[]>(supabase.from('candidate_batches').select('*, outreach(count)').eq('job_id', jobId).order('created_at', { ascending: false })) })
   const sum = useQuery({ queryKey: ['job-calling', jobId, lot], queryFn: () => unwrap<Summary>(supabase.rpc('job_calling_summary', { p_job_id: jobId, p_batch_id: lot || null })) })
-  const done = () => { for (const k of ['job-calling', 'job-lots', 'call-list', 'board', 'job-stats', 'cands']) void qc.invalidateQueries({ queryKey: [k] }) }
+  const done = () => { for (const k of ['job-calling', 'job-lots', 'call-list', 'job-outreach', 'board', 'job-stats', 'cands']) void qc.invalidateQueries({ queryKey: [k] }) }
   const release = useRpc<{ p_job_id: string; p_caller_ids: string[]; p_scope: string; p_batch_id: string | null }>('assign_job_calling', {
     invalidate: [['job-calling'], ['call-list']],
     onDone: (r: { assigned: number; unassigned?: number }) => toast(r.unassigned ? `Released ${r.unassigned} candidates back to the pool` : 'Nothing to release'),

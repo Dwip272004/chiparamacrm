@@ -134,7 +134,8 @@ export const useChatUnread = () => useQuery({ queryKey: ['chat-unread'], queryFn
 
 // ---------- Calling (merged from the calling software) ----------
 import type { CallRow, OutreachActivity } from './calling'
-const CALL_SELECT = '*, job_candidates(id,job_id,candidate_id,stage_name,candidates(*),jobs(id,job_code,name,company_name,city,country,work_mode,employment_type,experience,compensation,openings,skills,summary,responsibilities,requirements,description)), candidate_batches(id,tag)'
+const CALL_SELECT = '*, job_candidates(id,job_id,candidate_id,stage_name,candidates(id,full_name,email,alt_email,phone,phone_2,phone_3,linkedin_url,recruiter_profile_url,current_position,current_organization,city,state,country,experience_years,open_to_work,skills),jobs(id)), candidate_batches(id,tag)'
+const CALL_JOB_SELECT = 'id,job_code,name,company_name,city,country,work_mode,employment_type,experience,compensation,openings,skills,summary,responsibilities,requirements,description'
 async function fetchAllRows<T>(build: () => { range: (a: number, b: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }> }): Promise<T[]> {
   const size = 1000; let from = 0; let all: T[] = []
   for (;;) {
@@ -148,7 +149,13 @@ async function fetchAllRows<T>(build: () => { range: (a: number, b: number) => P
 /** The shared calling pool: every candidate on a calling list (callers and admins all see it; claimed ones show who has them). */
 export const useCallList = () => useQuery({
   queryKey: ['call-list'], staleTime: 30_000,
-  queryFn: () => fetchAllRows<CallRow>(() => supabase.from('outreach').select(CALL_SELECT).order('created_at', { ascending: false }).order('job_candidate_id') as never),
+  queryFn: async () => {
+    const rows = await fetchAllRows<CallRow>(() => supabase.from('outreach').select(CALL_SELECT).order('created_at', { ascending: false }).order('job_candidate_id') as never)
+    const ids = [...new Set(rows.map((r) => r.job_candidates.job_id))]
+    if (!ids.length) return rows
+    const jobs = new Map((await unwrap<NonNullable<CallRow['job_candidates']['jobs']>[]>(supabase.from('jobs').select(CALL_JOB_SELECT).in('id', ids))).map((j) => [j.id, j]))
+    return rows.map((r) => ({ ...r, job_candidates: { ...r.job_candidates, jobs: jobs.get(r.job_candidates.job_id) ?? null } }))
+  },
 })
 export const useCallers = (enabled = true) => useQuery({
   queryKey: ['callers'], enabled, staleTime: 60_000,

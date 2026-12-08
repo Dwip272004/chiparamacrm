@@ -11,7 +11,7 @@ import { AddCandidatesModal } from '../components/AssignModal'
 import { NotesTab, TasksTab } from '../components/CandidateDrawer'
 import JobForm from '../components/JobForm'
 import { RichText } from '../components/Rich'
-import JobCalling from '../components/JobCalling'
+import JobOutreach from '../components/JobOutreach'
 import ReviewJob from '../components/ReviewJob'
 import { PriorityPicker } from '../components/Priority'
 
@@ -21,7 +21,7 @@ export default function JobDetail() {
   const { id } = useParams(); const shell = useShell(); const { canWrite, isAdmin } = useAuth()
   const job = useJob(id); const stages = useStages(job.data?.pipeline_id); const board = useBoard(id)
   const [add, setAdd] = useState(false); const [edit, setEdit] = useState(false)
-  const [tab, setTab] = useState<'pipeline' | 'details' | 'calling' | 'notes' | 'tasks'>('pipeline')
+  const [tab, setTab] = useState<'pipeline' | 'details' | 'outreach' | 'notes' | 'tasks'>('pipeline')
   const dist = useMemo(() => (stages.data ?? []).map((s, i) => ({ name: s.name, n: (board.data ?? []).filter((r) => r.stage_id === s.id).length, color: STAGE_COLORS[i % STAGE_COLORS.length] })), [stages.data, board.data])
 
   if (job.isLoading) return <Spinner />
@@ -61,7 +61,7 @@ export default function JobDetail() {
         )}
 
         <div className="mt-4 flex gap-1">
-          {(['pipeline', 'details', ...(isAdmin ? ['calling' as const] : []), 'notes', 'tasks'] as const).map((t) => (
+          {(['pipeline', 'details', ...(isAdmin ? ['outreach' as const] : []), 'notes', 'tasks'] as const).map((t) => (
             <button key={t} onClick={() => setTab(t)} className={cx('border-b-2 px-3.5 py-2.5 text-sm font-medium capitalize transition', tab === t ? 'border-brand-600 text-brand-700' : 'border-transparent text-slate-500 hover:text-slate-800')}>{t}{t === 'pipeline' && total > 0 && <span className="ml-1.5 rounded-full bg-slate-100 px-1.5 text-[10px] text-slate-600">{total}</span>}</button>))}
         </div>
       </div>
@@ -79,7 +79,7 @@ export default function JobDetail() {
                 <RichText html={j.description} empty="No description." />
               </Card></>
             )}
-            {tab === 'calling' && isAdmin && <JobCalling jobId={j.id} />}
+            {tab === 'outreach' && isAdmin && <JobOutreach jobId={j.id} />}
             {tab === 'notes' && <NotesTab jobId={j.id} />}
             {tab === 'tasks' && <TasksTab jobId={j.id} />}
           </div>

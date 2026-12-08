@@ -200,6 +200,8 @@ const rpcs: Record<string, (a: any) => any> = {
       people: rows.slice(0, 4).map((r) => ({ id: r.candidate_id, name: candidates.find((c) => c.id === r.candidate_id)!.full_name })),
     }
   }).filter((x) => x.total),
+  job_outreach: (a: any) => jobCands.filter((j) => j.job_id === a.p_job_id).map((j, i) => { const c = candidates.find((x) => x.id === j.candidate_id)!; return { job_candidate_id: j.id, candidate_id: c.id, name: c.full_name, phone: c.phone, email: c.email, title: c.current_position, listed: true, call_status: i % 5 === 0 ? 'no_answer' : 'not_called', sms_status: 'not_started', email_status: i % 4 === 0 ? 'sent' : 'not_started', linkedin_status: 'not_started', dnc: false, email_opt_out: false } }),
+  set_outreach_status: (a: any) => a.p_ids.length,
   job_calling_summary: () => ({ total: 46, in_scope: 30, unassigned: 7, uncalled: 21, callers: team.filter((m) => m.role !== 'admin').map((m, i) => ({ id: m.user_id, name: m.full_name, assigned: 12 + i * 5, not_called: 6 + i * 2 })) }),
   assign_job_calling: () => ({ assigned: 7, per_caller: [] }),
   submit_jd: () => jobs[0].id,

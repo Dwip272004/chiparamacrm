@@ -53,7 +53,8 @@ export function callBucket(r: Pick<CallRow, 'call_status'>): Bucket {
 }
 const ORDER: Record<Bucket, number> = { callback: 0, new: 1, retry: 2, done: 3 }
 export function sortForCalling(a: CallRow, b: CallRow) {
-  const d = ORDER[callBucket(a)] - ORDER[callBucket(b)]
+  const noPhone = (r: CallRow) => (r.job_candidates.candidates.phone ? 0 : 1)
+  const d = noPhone(a) - noPhone(b) || ORDER[callBucket(a)] - ORDER[callBucket(b)]
   if (d) return d
   return (a.last_called_at ? +new Date(a.last_called_at) : 0) - (b.last_called_at ? +new Date(b.last_called_at) : 0)
 }

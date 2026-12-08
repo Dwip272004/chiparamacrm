@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { Lock, Phone, Play, Search, Trash2 } from 'lucide-react'
 import { useCallList, useMembers, useRpc } from '../lib/api'
@@ -17,7 +17,7 @@ export default function Calling() {
   const me = member?.user_id
   const list = useCallList(); const members = useMembers()
   const [view, setView] = useState<View>('queue')
-  const [job, setJob] = useState(''); const [lot, setLot] = useState(''); const [caller, setCaller] = useState(''); const [q, setQ] = useState('')
+  const [sp] = useSearchParams(); const [job, setJob] = useState(sp.get('job') ?? ''); const [limit, setLimit] = useState(200); const [lot, setLot] = useState(''); const [caller, setCaller] = useState(''); const [q, setQ] = useState('')
   const [delLot, setDelLot] = useState<null | { id: string; tag: string; n: number }>(null)
   const rows = list.data ?? []
   const cand = (r: CallRow) => r.job_candidates.candidates
@@ -108,7 +108,7 @@ export default function Calling() {
               <th className="rounded-tl-xl !pl-5">Candidate</th><th>Phone</th><th>Job</th><th>Lot</th><th>Stage</th><th>Status</th><th>Attempts</th><th>Last called</th><th>Called by</th><th className="w-4 rounded-tr-xl" />
             </tr></thead>
             <tbody>
-              {visible.map((r) => { const c = cand(r); const j = jobOf(r); const cl = claim(r); const locked = !workable(r); return (
+              {visible.slice(0, limit).map((r) => { const c = cand(r); const j = jobOf(r); const cl = claim(r); const locked = !workable(r); return (
                 <tr key={r.job_candidate_id} onClick={() => open(r)} className={cx('border-b border-slate-100 transition last:border-0', locked ? 'cursor-not-allowed opacity-60' : 'cursor-pointer hover:bg-brand-50/40')}>
                   <td className="px-5 py-3"><div className="flex items-center gap-3"><Avatar name={c.full_name} size={8} /><div className="min-w-0"><div className="flex items-center gap-1.5 font-semibold text-slate-900">{c.full_name}{locked && <Lock className="h-3.5 w-3.5 text-slate-400" />}</div><div className="truncate text-xs text-slate-500">{[c.current_position, c.current_organization].filter(Boolean).join(' · ')}</div></div></div></td>
                   <td className="whitespace-nowrap pr-4 font-mono text-[13px] text-slate-700">{locked ? '••••••••' : c.phone ?? '—'}</td>
@@ -124,6 +124,7 @@ export default function Calling() {
             </tbody>
           </table>
         )}
+        {visible.length > limit && <div className="border-t border-slate-100 p-3 text-center"><Button size="sm" variant="ghost" onClick={() => setLimit(limit + 200)}>Show more ({visible.length - limit} left)</Button></div>}
       </Card>
       {delLot && <DeleteLot lot={delLot} onClose={() => setDelLot(null)} onDone={() => { setDelLot(null); setLot(''); void qc.invalidateQueries({ queryKey: ['call-list'] }) }} />}
     </div>
