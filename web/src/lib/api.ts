@@ -8,17 +8,20 @@ export const keys = {
 }
 
 import { compileSkillQuery } from './boolean'
-export interface SearchArgs { q?: string; city?: string; skill?: string; excludeJob?: string; limit?: number; offset?: number; contact?: string; hasSkills?: string; hasResume?: string; hasLinkedin?: string; hasEmail?: string; hasPhone?: string; stage?: string; place?: string; skillExact?: string }
+export interface SearchArgs { q?: string; city?: string; skill?: string; excludeJob?: string; limit?: number; offset?: number; contact?: string; hasSkills?: string; hasResume?: string; hasLinkedin?: string; hasEmail?: string; hasPhone?: string; stage?: string; place?: string; skillExact?: string; tag?: string }
 export function useCandidateSearch(a: SearchArgs, enabled = true) {
   return useQuery({
     queryKey: [...keys.cands, a], enabled, placeholderData: (p) => p,
     queryFn: async () => unwrap<{ total: number; rows: CandidateRow[] }>(supabase.rpc('search_candidates', {
       p_q: a.q || null, p_city: a.city || null, p_skill_bool: compileSkillQuery(a.skill), p_exclude_job: a.excludeJob || null, p_limit: a.limit ?? 50, p_offset: a.offset ?? 0,
       p_contact: a.contact || null, p_has_skills: a.hasSkills || null, p_has_resume: a.hasResume || null, p_has_linkedin: a.hasLinkedin || null, p_has_email: a.hasEmail || null, p_has_phone: a.hasPhone || null,
-      p_stage: a.stage || null, p_place: a.place || null, p_skill_exact: a.skillExact || null,
+      p_stage: a.stage || null, p_place: a.place || null, p_skill_exact: a.skillExact || null, p_tag: a.tag || null,
     })),
   })
 }
+export const useCandidateTags = () => useQuery({
+  queryKey: [...keys.cands, 'tags'], queryFn: () => unwrap<{ tag: string; n: number }[]>(supabase.rpc('candidate_tags')),
+})
 export const useCandidate = (id?: string) => useQuery({
   queryKey: keys.cand(id ?? ''), enabled: !!id,
   queryFn: () => unwrap<Candidate>(supabase.from('candidates').select('*').eq('id', id!).single()),

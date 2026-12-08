@@ -159,6 +159,7 @@ function search(a: any) {
     for (const [k, f] of [['p_has_email', e], ['p_has_phone', p], ['p_has_skills', c.skills.length > 0], ['p_has_resume', c.has_resume], ['p_has_linkedin', c.has_linkedin]] as const) { if (a[k] === 'with' && !f) return false; if (a[k] === 'without' && f) return false }
     if (a.p_stage && !jobCands.some((j) => j.candidate_id === c.id && j.stage_name.toLowerCase() === a.p_stage.toLowerCase())) return false
     if (a.p_place && (c.city ?? '').toLowerCase() !== a.p_place.toLowerCase()) return false
+    if (a.p_tag && !((c as any).tags ?? ['RecruitCRM']).includes(a.p_tag)) return false
     if (a.p_skill_exact && !c.skills.some((s: string) => s.toLowerCase() === a.p_skill_exact.toLowerCase())) return false
     if (a.p_exclude_job && jobCands.some((j) => j.job_id === a.p_exclude_job && j.candidate_id === c.id)) return false
     return true
@@ -170,6 +171,7 @@ const topBy = (f: (c: any) => string[], n: number, key: string) => { const m = n
 const series = (f: (d: number) => number) => Array.from({ length: 14 }, (_, i) => ({ d: new Date(Date.now() - (13 - i) * day).toISOString().slice(0, 10), n: f(i) }))
 const rpcs: Record<string, (a: any) => any> = {
   search_candidates: search,
+  candidate_tags: () => [{ tag: 'RecruitCRM', n: candidates.length }],
   dashboard: () => ({
     candidates: 12480, open_jobs: jobs.filter((j) => j.status === 'Open').length, my_open_tasks: tasks.length, my_overdue: 2, my_due_today: 1, pending_push: 3, last_sync: iso(8 * 60_000),
     in_pipeline: new Set(jobCands.map((j) => j.candidate_id)).size * 190, active_assignments: jobCands.length * 12, by_stage: stageCounts().map((s) => ({ ...s, n: s.n * 85 })),
