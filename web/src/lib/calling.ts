@@ -86,6 +86,7 @@ const ALIASES: Record<string, string[]> = {
   recruiter_profile_url: ['recruiter profile', 'recruiter profile url', 'linkedin recruiter', 'recruiter link'], open_to_work: ['open to work', 'open_to_work', 'opentowork'],
   experience_years: ['experience years', 'experience', 'years of experience', 'yoe', 'total experience'], linkedin_url: ['linkedin', 'linkedin url', 'linkedin_url', 'profile', 'profile url', 'linkedin profile', 'linkedin link'],
   current_title: ['title', 'current title', 'designation', 'job title', 'position', 'headline'], current_company: ['company', 'current company', 'employer', 'organization', 'organisation'], location: ['location', 'city', 'current location', 'region'],
+  skills: ['skills', 'skill', 'key skills'],
 }
 const digits = (s?: string) => (s ?? '').replace(/\D/g, '')
 const liKey = (s?: string) => (s ?? '').trim().toLowerCase().replace(/^https?:\/\/(www\.)?/, '').replace(/[?#].*$/, '').replace(/\/+$/, '')
@@ -101,7 +102,7 @@ export function mapTable(table: string[][]): Mapped {
   table.slice(1).forEach((cells, n) => {
     const get = (f: string) => (idx[f] !== undefined ? (cells[idx[f]] ?? '').trim() : '')
     const r: UploadRow = { full_name: get('full_name') || [get('first_name'), get('last_name')].filter(Boolean).join(' '), email: get('email').toLowerCase(), alt_email: get('alt_email').toLowerCase(), phone: get('phone'), phone_2: get('phone_2'), phone_3: get('phone_3'),
-      linkedin_url: get('linkedin_url'), recruiter_profile_url: get('recruiter_profile_url'), current_title: get('current_title'), current_company: get('current_company'), location: get('location'), open_to_work: get('open_to_work'), experience_years: get('experience_years') }
+      linkedin_url: get('linkedin_url'), recruiter_profile_url: get('recruiter_profile_url'), current_title: get('current_title'), current_company: get('current_company'), location: get('location'), open_to_work: get('open_to_work'), experience_years: get('experience_years'), skills: get('skills') }
     if (!r.email && r.alt_email) { r.email = r.alt_email; r.alt_email = '' }
     const phones = [r.phone, r.phone_2, r.phone_3].filter(Boolean); r.phone = phones[0] ?? ''; r.phone_2 = phones[1] ?? ''; r.phone_3 = phones[2] ?? ''
     const line = n + 2
@@ -113,9 +114,9 @@ export function mapTable(table: string[][]): Mapped {
   })
   return { valid, invalid, dupes, recognised, ignored }
 }
-export const TEMPLATE_HEADERS = ['name', 'current title', 'company', 'location', 'open to work', 'experience years', 'Direct phone 1', 'phone 2', 'phone 3', 'work email', 'personal email', 'recruiter profile']
+export const TEMPLATE_HEADERS = ['name', 'current title', 'company', 'location', 'open to work', 'experience years', 'Direct phone 1', 'phone 2', 'phone 3', 'work email', 'personal email', 'recruiter profile', 'skills']
 export function downloadTemplate() {
-  const sample = ['Asha Rao', 'Senior DFT Engineer', 'Broadcom', 'Bangalore', 'Yes', '8', '+919876543210', '', '', 'asha.rao@company.com', 'asha.rao@gmail.com', 'https://www.linkedin.com/talent/profile/…']
+  const sample = ['Asha Rao', 'Senior DFT Engineer', 'Broadcom', 'Bangalore', 'Yes', '8', '+919876543210', '', '', 'asha.rao@company.com', 'asha.rao@gmail.com', 'https://www.linkedin.com/talent/profile/…', 'DFT, Scan, ATPG']
   const csv = [TEMPLATE_HEADERS, sample].map((r) => r.map((c) => `"${c}"`).join(',')).join('\n')
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = 'outreach-list-template.csv'; a.click(); URL.revokeObjectURL(a.href)
 }

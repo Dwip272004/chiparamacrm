@@ -9,7 +9,7 @@ export interface Candidate extends CandidateRow {
   first_name: string | null; last_name: string | null; linkedin_url: string | null; notice_period: string | null
   current_salary: number | null; expected_salary: number | null; source: string | null; rc_id: string | null
   raw?: { resume?: { filename: string; file_link: string } | null } | null
-  phone_2?: string | null; phone_3?: string | null; alt_email?: string | null; recruiter_profile_url?: string | null; open_to_work?: boolean | null
+  tags?: string[] | null; phone_2?: string | null; phone_3?: string | null; alt_email?: string | null; recruiter_profile_url?: string | null; open_to_work?: boolean | null
 }
 export interface Job {
   id: string; rc_id: string | null; name: string; status: string | null; company_name: string | null; company_rc_id: string | null

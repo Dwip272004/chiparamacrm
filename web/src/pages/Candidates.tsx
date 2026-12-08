@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ChevronLeft, ChevronRight, FileText, Mail, MapPin, Phone, Plus, Search, SlidersHorizontal, Users, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, FileText, FileUp, Mail, MapPin, Phone, Plus, Search, SlidersHorizontal, Users, X } from 'lucide-react'
 import { useSearchParams } from 'react-router-dom'
 import { useCandidateSearch } from '../lib/api'
 import { useAuth } from '../lib/auth'
@@ -7,6 +7,7 @@ import { ago, cx, place, useDebounced } from '../lib/util'
 import { Avatar, Badge, Button, Card, Empty, Input, PageHeader, Spinner, SyncBadge, Verified } from '../components/ui'
 import { useShell } from '../components/Shell'
 import { PickJobModal } from '../components/AssignModal'
+import ImportCandidates from '../components/ImportCandidates'
 
 const PAGE = 50
 
@@ -19,7 +20,7 @@ export default function Candidates() {
   useEffect(() => { setQ(sp.get('q') ?? ''); setCity(sp.get('city') ?? ''); setSkill(sp.get('skill') ?? ''); setStage(sp.get('stage') ?? ''); setLocExact(sp.get('place') ?? ''); setSkillExact(sp.get('skillx') ?? '') }, [sp])
   const [contact, setContact] = useState(''); const [hasEmail, setHasEmail] = useState(''); const [hasPhone, setHasPhone] = useState(''); const [hasSkills, setHasSkills] = useState(''); const [hasResume, setHasResume] = useState(''); const [hasLinkedin, setHasLinkedin] = useState('')
   const [page, setPage] = useState(0); const [sel, setSel] = useState<Set<string>>(new Set()); const [cursor, setCursor] = useState(-1)
-  const [pick, setPick] = useState(false); const [more, setMore] = useState(false)
+  const [pick, setPick] = useState(false); const [imp, setImp] = useState(false); const [more, setMore] = useState(false)
   const dq = useDebounced(q, 250), dc = useDebounced(city, 300), ds = useDebounced(skill, 300)
   useEffect(() => { setPage(0); setCursor(-1) }, [dq, dc, ds, contact, hasEmail, hasPhone, hasSkills, hasResume, hasLinkedin, stage, locExact, skillExact])
   const res = useCandidateSearch({ q: dq, city: dc, skill: ds, contact, hasEmail, hasPhone, hasSkills, hasResume, hasLinkedin, stage, place: locExact, skillExact, limit: PAGE, offset: page * PAGE })
@@ -49,7 +50,8 @@ export default function Candidates() {
   return (
     <div className="mx-auto max-w-[1400px] px-8 py-7">
       <PageHeader title="Candidates" subtitle={res.isLoading ? 'Loading…' : <><b className="font-semibold text-slate-700">{total.toLocaleString()}</b> {filtered ? 'matching your filters' : 'people in your database'}</>}
-        actions={canWrite && <Button onClick={shell.newCandidate}><Plus className="h-4 w-4" />New candidate</Button>} />
+        actions={canWrite && <div className="flex gap-2"><Button variant="secondary" onClick={() => setImp(true)}><FileUp className="h-4 w-4" />Bulk import</Button><Button onClick={shell.newCandidate}><Plus className="h-4 w-4" />New candidate</Button></div>} />
+      {imp && <ImportCandidates onClose={() => setImp(false)} />}
 
       <Card className="mb-4 p-3">
         <div className="flex flex-wrap items-center gap-2">

@@ -102,6 +102,9 @@ export default function CandidateDrawer({ id, onClose }: { id: string | null; on
                     <div className="flex items-center gap-3"><FileText className="h-5 w-5 text-brand-600" /><div className="min-w-0 flex-1 truncate text-sm text-slate-800">{c.data.raw.resume.filename}</div><Button size="sm" variant="secondary" onClick={() => setTab('resume')}>Preview</Button></div>
                   ) : <div className="text-sm text-slate-500">No resume on file.</div>}
                 </Card>
+                <Card title="Tags">
+                  {c.data.tags?.length ? <div className="flex flex-wrap gap-1.5">{c.data.tags.map((s) => <Badge key={s} tone="slate">{s}</Badge>)}</div> : <div className="text-sm text-slate-500">No tags.</div>}
+                </Card>
                 <Card title="Skills">
                   {c.data.skills.length ? <div className="flex flex-wrap gap-1.5">{c.data.skills.map((s) => <Badge key={s} tone="brand">{s}</Badge>)}</div> : <div className="text-sm text-slate-500">No skills recorded.</div>}
                   {canWrite && <Button size="sm" variant="secondary" className="mt-3" onClick={() => setLookup(true)}><Search className="h-3.5 w-3.5" />Look up skills</Button>}

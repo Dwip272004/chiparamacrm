@@ -6,12 +6,12 @@ import type { Candidate } from '../lib/types'
 import { Button, Input, Label } from './ui'
 import { useQuery } from '@tanstack/react-query'
 
-const blank = { first_name: '', last_name: '', email: '', phone: '', current_position: '', current_organization: '', city: '', state: '', country: '', linkedin_url: '', skills: '', experience_years: '', notice_period: '', current_salary: '', expected_salary: '', source: '' }
+const blank = { first_name: '', last_name: '', email: '', phone: '', current_position: '', current_organization: '', city: '', state: '', country: '', linkedin_url: '', skills: '', experience_years: '', notice_period: '', current_salary: '', expected_salary: '', source: '', tags: '' }
 
 export default function CandidateForm({ initial, onDone }: { initial?: Candidate; onDone: (id?: string) => void }) {
   const [f, setF] = useState(() => initial ? {
-    ...blank, ...Object.fromEntries(Object.entries(initial).filter(([k]) => k in blank).map(([k, v]) => [k, v == null ? '' : String(v)])), skills: (initial.skills ?? []).join(', '),
-  } : blank)
+    ...blank, ...Object.fromEntries(Object.entries(initial).filter(([k]) => k in blank).map(([k, v]) => [k, v == null ? '' : String(v)])), skills: (initial.skills ?? []).join(', '), tags: (initial.tags ?? []).join(', '),
+  } : { ...blank, tags: 'Manual' })
   const set = (k: keyof typeof blank) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value })
   const save = useRpc<{ p_id: string | null; p: object }>('save_candidate', { ok: initial ? 'Candidate saved' : 'Candidate created', onDone: (id) => onDone(id) })
 
@@ -31,7 +31,7 @@ export default function CandidateForm({ initial, onDone }: { initial?: Candidate
     if (!f.first_name.trim() && !f.last_name.trim()) return
     save.mutate({
       p_id: initial?.id ?? null,
-      p: { ...f, skills: f.skills.split(',').map((s) => s.trim()).filter(Boolean) },
+      p: { ...f, skills: f.skills.split(',').map((s) => s.trim()).filter(Boolean), tags: f.tags.split(',').map((s) => s.trim()).filter(Boolean) },
     })
   }
 
@@ -50,6 +50,7 @@ export default function CandidateForm({ initial, onDone }: { initial?: Candidate
         <div><Label>Phone</Label><Input value={f.phone} onChange={set('phone')} placeholder="+91 98765 43210" /></div>
         <div><Label>LinkedIn</Label><Input value={f.linkedin_url} onChange={set('linkedin_url')} placeholder="linkedin.com/in/…" /></div>
         <div><Label>Source</Label><Input value={f.source} onChange={set('source')} placeholder="Referral, LinkedIn…" /></div>
+        <div className="col-span-2"><Label hint="comma separated, shown on the candidate page">Tags</Label><Input required={!initial} value={f.tags} onChange={set('tags')} placeholder="Manual, Referral, Campus drive" /></div>
       </Section>
       <Section title="Role & location">
         <div><Label>Current title</Label><Input value={f.current_position} onChange={set('current_position')} /></div>
