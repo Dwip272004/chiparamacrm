@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Check, ChevronDown, ChevronRight, MessageSquare, Plus, Search, Sparkles, X } from 'lucide-react'
+import { Check, ChevronDown, ChevronRight, Download, FileUp, MessageSquare, Plus, Search, Sparkles, X } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
 import { ENRICH_KEYS, useCandidateSearch, useEnrichment, useEnrichmentEvents, useRpc, type EnrichmentReq } from '../lib/api'
@@ -7,6 +7,7 @@ import { ago, cx, place, useDebounced } from '../lib/util'
 import { Avatar, Badge, Button, Card, Empty, Input, Modal, PageHeader, Segmented, Spinner } from '../components/ui'
 import { CompleteForm, DecideForm, EnrichBadge, RequestForm, Stepper } from '../components/Enrichment'
 import { useShell } from '../components/Shell'
+import ImportCandidates from '../components/ImportCandidates'
 
 type Tab = 'action' | 'mine' | 'done' | 'all'
 const open = (r: EnrichmentReq) => r.status === 'pending' || r.status === 'approved'
@@ -17,7 +18,7 @@ export default function Enrichment() {
   const q = useEnrichment()
   const [tab, setTab] = useState<Tab>(isManager ? 'action' : 'mine')
   const [search, setSearch] = useState('')
-  const [modal, setModal] = useState<null | { kind: 'reject' | 'complete'; r: EnrichmentReq } | { kind: 'new' }>(null)
+  const [modal, setModal] = useState<null | { kind: 'reject' | 'complete'; r: EnrichmentReq } | { kind: 'new' } | { kind: 'upload' }>(null)
   const rows = q.data ?? []
   const counts = useMemo(() => ({
     action: rows.filter(open).length, mine: rows.filter((r) => r.requested_by === me).length,
@@ -34,7 +35,12 @@ export default function Enrichment() {
 
   return (
     <div className="mx-auto max-w-5xl px-8 py-7">
-      <PageHeader title="Enrichment" subtitle="Ask an admin to find missing email or phone. Everyone sees the status." actions={canWrite && <Button onClick={() => setModal({ kind: 'new' })}><Plus className="h-4 w-4" />New request</Button>} />
+      <PageHeader title="Enrichment" subtitle="Ask an admin to find missing email or phone. Everyone sees the status." actions={<>
+        {isManager && <Button variant="secondary" disabled={!counts.action} onClick={() => downloadOpen(rows.filter(open))}><Download className="h-4 w-4" />Download CSV</Button>}
+        {isManager && <Button variant="secondary" onClick={() => setModal({ kind: 'upload' })}><FileUp className="h-4 w-4" />Upload results</Button>}
+        {canWrite && <Button onClick={() => setModal({ kind: 'new' })}><Plus className="h-4 w-4" />New request</Button>}
+      </>} />
+      {modal?.kind === 'upload' && <ImportCandidates defaultTag="Enriched" onClose={() => setModal(null)} />}
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <Segmented value={tab} onChange={setTab} options={tabs.map(([k, l]) => ({ value: k, label: l, count: counts[k] }))} />
         <div className="relative ml-auto w-64"><Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" /><Input className="pl-9" placeholder="Filter by candidate or requester" value={search} onChange={(e) => setSearch(e.target.value)} /></div>
@@ -56,6 +62,14 @@ export default function Enrichment() {
       </Modal>
     </div>
   )
+}
+
+/** Open requests as a sheet to run through SignalHire; upload the result to fill them in. */
+function downloadOpen(reqs: EnrichmentReq[]) {
+  const q = (v?: string | null) => `"${(v ?? '').replace(/^[=+\-@]/, "'$&").replace(/"/g, '""')}"`
+  const head = ['Name', 'LinkedIn Profile', 'Recruiter Profile', 'Current Title', 'Current Company', 'Location', 'Emails', 'Phones']
+  const body = reqs.map((r) => { const c = r.candidates; return [c?.full_name, c?.linkedin_url, c?.recruiter_profile_url, c?.current_position, c?.current_organization, c?.city, '', ''].map(q).join(',') })
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\uFEFF' + [head.join(','), ...body].join('\n')], { type: 'text/csv' })); a.download = 'enrichment_requests.csv'; a.click(); URL.revokeObjectURL(a.href)
 }
 
 function Row({ r, me, isManager, onReject, onComplete }: { r: EnrichmentReq; me?: string; isManager: boolean; onReject: () => void; onComplete: () => void }) {

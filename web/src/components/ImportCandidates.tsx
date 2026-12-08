@@ -6,9 +6,9 @@ import { downloadTemplate, mapTable, parseDelimited } from '../lib/calling'
 import { Badge, Button, Input, Label, Modal, Textarea, useToast } from './ui'
 
 /** Bulk import into the candidate database. Every person in the file gets this import's tag. */
-export default function ImportCandidates({ onClose }: { onClose: () => void }) {
+export default function ImportCandidates({ onClose, defaultTag = '' }: { onClose: () => void; defaultTag?: string }) {
   const toast = useToast(); const qc = useQueryClient(); const file = useRef<HTMLInputElement>(null)
-  const [text, setText] = useState(''); const [name, setName] = useState(''); const [tag, setTag] = useState(''); const [source, setSource] = useState('')
+  const [text, setText] = useState(''); const [name, setName] = useState(''); const [tag, setTag] = useState(defaultTag); const [source, setSource] = useState('')
   const [done, setDone] = useState(0)
   const mapped = useMemo(() => mapTable(parseDelimited(text)), [text])
   const m = useMutation({

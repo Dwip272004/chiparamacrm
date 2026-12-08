@@ -1,0 +1,33 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"><link rel="stylesheet" href="popup.css"></head>
+<body>
+  <header><b>Chiparama Capture</b><button id="signout" class="link" hidden>Sign out</button></header>
+  <p id="msg" role="status"></p>
+
+  <section id="list-section">
+    <div class="row"><span id="count"></span><button id="clear" class="link">Clear list</button></div>
+    <ul id="list"></ul>
+    <button id="csv" class="secondary">Download CSV</button>
+  </section>
+
+  <form id="login" hidden>
+    <p class="hint">Sign in with your CRM account to save to the portal.</p>
+    <input id="email" type="email" placeholder="Work email" required>
+    <input id="password" type="password" placeholder="Password" required>
+    <button>Sign in</button>
+  </form>
+
+  <form id="save" hidden>
+    <label>Job (optional)<select id="job"><option value="">No job</option></select></label>
+    <label>Tag<input id="tag" list="tags" placeholder="e.g. STA – Dec"></label>
+    <datalist id="tags"></datalist>
+    <label class="check"><input id="enrich" type="checkbox" checked> Ask admin to find email and phone</label>
+    <button id="submit">Save to portal</button>
+  </form>
+
+  <script src="config.js"></script>
+  <script src="scrape.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

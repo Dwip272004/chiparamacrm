@@ -82,10 +82,10 @@ export function parseDelimited(text: string): string[][] {
 }
 const ALIASES: Record<string, string[]> = {
   full_name: ['name', 'full name', 'full_name', 'candidate', 'candidate name'], first_name: ['first name', 'first_name', 'firstname'], last_name: ['last name', 'last_name', 'lastname', 'surname'],
-  email: ['work email', 'email', 'email address', 'e-mail', 'mail'], alt_email: ['personal email', 'alternate email', 'alt email', 'email 2', 'other email'],
-  phone: ['direct phone 1', 'direct phone', 'phone 1', 'phone', 'mobile', 'phone number', 'contact', 'contact number', 'mobile number', 'cell'], phone_2: ['phone 2', 'direct phone 2', 'alternate phone', 'mobile 2'], phone_3: ['phone 3', 'direct phone 3', 'mobile 3'],
+  email: ['work email', 'email', 'emails', 'email address', 'e-mail', 'mail'], alt_email: ['personal email', 'alternate email', 'alt email', 'email 2', 'other email'],
+  phone: ['direct phone 1', 'direct phone', 'phone 1', 'phone', 'phones', 'mobile', 'phone number', 'contact', 'contact number', 'mobile number', 'cell'], phone_2: ['phone 2', 'direct phone 2', 'alternate phone', 'mobile 2'], phone_3: ['phone 3', 'direct phone 3', 'mobile 3'],
   recruiter_profile_url: ['recruiter profile', 'recruiter profile url', 'linkedin recruiter', 'recruiter link'], open_to_work: ['open to work', 'open_to_work', 'opentowork'],
-  experience_years: ['experience years', 'experience', 'years of experience', 'yoe', 'total experience'], linkedin_url: ['linkedin', 'linkedin url', 'linkedin_url', 'profile', 'profile url', 'linkedin profile', 'linkedin link'],
+  experience_years: ['experience years', 'experience', 'years of experience', 'yoe', 'total experience'], linkedin_url: ['linkedin', 'linkedin url', 'linkedin_url', 'profile', 'profile url', 'linkedin profile', 'linkedin link', 'linkedin profile link'],
   current_title: ['title', 'current title', 'designation', 'job title', 'position', 'headline'], current_company: ['company', 'current company', 'employer', 'organization', 'organisation'], location: ['location', 'city', 'current location', 'region'],
   skills: ['skills', 'skill', 'key skills'],
 }
@@ -104,8 +104,10 @@ export function mapTable(table: string[][]): Mapped {
     const get = (f: string) => (idx[f] !== undefined ? (cells[idx[f]] ?? '').trim() : '')
     const r: UploadRow = { full_name: get('full_name') || [get('first_name'), get('last_name')].filter(Boolean).join(' '), email: get('email').toLowerCase(), alt_email: get('alt_email').toLowerCase(), phone: get('phone'), phone_2: get('phone_2'), phone_3: get('phone_3'),
       linkedin_url: get('linkedin_url'), recruiter_profile_url: get('recruiter_profile_url'), current_title: get('current_title'), current_company: get('current_company'), location: get('location'), open_to_work: get('open_to_work'), experience_years: get('experience_years'), skills: get('skills') }
-    if (!r.email && r.alt_email) { r.email = r.alt_email; r.alt_email = '' }
-    const phones = [r.phone, r.phone_2, r.phone_3].filter(Boolean); r.phone = phones[0] ?? ''; r.phone_2 = phones[1] ?? ''; r.phone_3 = phones[2] ?? ''
+    // enrichment exports put several values in one cell: "a@x.com; b@y.com"
+    const many = (...v: string[]) => [...new Set(v.flatMap((x) => x.split(/[;|,]/)).map((x) => x.trim()).filter(Boolean))]
+    const emails = many(r.email, r.alt_email); r.email = emails[0] ?? ''; r.alt_email = emails[1] ?? ''
+    const phones = many(r.phone, r.phone_2, r.phone_3); r.phone = phones[0] ?? ''; r.phone_2 = phones[1] ?? ''; r.phone_3 = phones[2] ?? ''
     const line = n + 2
     if (!r.full_name) { invalid.push({ line, reason: 'No name' }); return }
     if (!r.email && !r.linkedin_url && !r.recruiter_profile_url && digits(r.phone).length < 7) { invalid.push({ line, name: r.full_name, reason: 'No phone, email or profile link' }); return }

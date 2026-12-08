@@ -91,13 +91,13 @@ export interface EnrichmentReq {
   priority: 'normal' | 'urgent'; status: EnrichStatus; decided_by_name: string | null; decision_note: string | null; decided_at: string | null
   completed_by_name: string | null; result_note: string | null; found_email: string | null; found_phone: string | null
   completed_at: string | null; created_at: string
-  candidates: { id: string; full_name: string; email: string | null; phone: string | null; current_position: string | null; current_organization: string | null; city: string | null; country: string | null } | null
+  candidates: { id: string; full_name: string; email: string | null; phone: string | null; current_position: string | null; current_organization: string | null; city: string | null; country: string | null; linkedin_url: string | null; recruiter_profile_url: string | null } | null
 }
 export interface EnrichEvent { id: number; request_id: string; actor_name: string | null; action: string; detail: string | null; created_at: string }
 export const ENRICH_KEYS = [['enrich'], ['enrich-counts'], ['cand-enrich'], ['notifs'], ['cand'], ['cands'], ['board']]
 export const useEnrichment = () => useQuery({
   queryKey: ['enrich'],
-  queryFn: () => unwrap<EnrichmentReq[]>(supabase.from('enrichment_requests').select('*, candidates(id,full_name,email,phone,current_position,current_organization,city,country)').order('created_at', { ascending: false }).limit(500)),
+  queryFn: () => unwrap<EnrichmentReq[]>(supabase.from('enrichment_requests').select('*, candidates(id,full_name,email,phone,current_position,current_organization,city,country,linkedin_url,recruiter_profile_url)').order('created_at', { ascending: false }).limit(500)),
 })
 export const useEnrichmentEvents = (id?: string) => useQuery({
   queryKey: ['enrich-events', id], enabled: !!id,

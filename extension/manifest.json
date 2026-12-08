@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "Chiparama Capture",
+  "version": "1.0.0",
+  "description": "Add the LinkedIn profiles you are viewing to the Chiparama CRM, with a tag or a job.",
+  "permissions": ["activeTab", "scripting", "storage"],
+  "host_permissions": ["https://ypepilotooxsgifeytlu.supabase.co/*"],
+  "action": { "default_popup": "popup.html", "default_title": "Add to Chiparama", "default_icon": "icon128.png" },
+  "icons": { "128": "icon128.png" }
+}
