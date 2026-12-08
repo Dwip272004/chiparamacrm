@@ -54,8 +54,8 @@ export default function Enrichment() {
       <Modal open={modal?.kind === 'reject'} onClose={() => setModal(null)} title="Reject request">
         {modal?.kind === 'reject' && <DecideForm id={modal.r.id} name={modal.r.candidates?.full_name ?? ''} onDone={() => setModal(null)} />}
       </Modal>
-      <Modal open={modal?.kind === 'complete'} onClose={() => setModal(null)} title="Enrich candidate">
-        {modal?.kind === 'complete' && <CompleteForm id={modal.r.id} name={modal.r.candidates?.full_name ?? ''} needs={modal.r.needs} onDone={() => setModal(null)} />}
+      <Modal open={modal?.kind === 'complete'} onClose={() => setModal(null)} title="Enrich candidate" wide>
+        {modal?.kind === 'complete' && <CompleteForm id={modal.r.id} candidateId={modal.r.candidate_id} name={modal.r.candidates?.full_name ?? ''} needs={modal.r.needs} onDone={() => setModal(null)} />}
       </Modal>
       <Modal open={modal?.kind === 'new'} onClose={() => setModal(null)} title="New enrichment request" wide>
         {modal?.kind === 'new' && <NewRequest onDone={() => setModal(null)} />}
@@ -99,7 +99,7 @@ function Row({ r, me, isManager, onReject, onComplete }: { r: EnrichmentReq; me?
           {r.status === 'rejected' && <div className="mt-2 text-xs text-red-700">Rejected by {r.decided_by_name}{r.decision_note && `: ${r.decision_note}`}</div>}
           {(r.status === 'enriched' || r.status === 'not_found') && (
             <div className="mt-2 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600">
-              {r.status === 'enriched' ? <>Added {[r.found_email, r.found_phone].filter(Boolean).join(' · ')}</> : 'No contact details could be found'} — by {r.completed_by_name} · {ago(r.completed_at)}{r.result_note && <> · “{r.result_note}”</>}
+              {r.status === 'enriched' ? <>{[r.found_email, r.found_phone].some(Boolean) ? `Added ${[r.found_email, r.found_phone].filter(Boolean).join(' · ')}` : 'Profile details updated'}</> : 'No details could be found'} — by {r.completed_by_name} · {ago(r.completed_at)}{r.result_note && <> · “{r.result_note}”</>}
             </div>
           )}
         </div>
@@ -119,7 +119,7 @@ function Row({ r, me, isManager, onReject, onComplete }: { r: EnrichmentReq; me?
 
 function Timeline({ id }: { id: string }) {
   const ev = useEnrichmentEvents(id)
-  const label: Record<string, string> = { requested: 'requested enrichment', approved: 'approved', rejected: 'rejected', enriched: 'added contact details', not_found: 'could not find details', cancelled: 'cancelled' }
+  const label: Record<string, string> = { requested: 'requested enrichment', approved: 'approved', rejected: 'rejected', enriched: 'added details', not_found: 'could not find details', cancelled: 'cancelled' }
   return (
     <div className="border-t border-slate-100 bg-slate-50 px-12 py-3">
       {ev.isLoading ? <Spinner /> : (ev.data ?? []).map((e) => (

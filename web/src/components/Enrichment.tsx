@@ -1,8 +1,10 @@
 import { useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { supabase, unwrap } from '../lib/supabase'
 import { Check, X } from 'lucide-react'
 import { ENRICH_KEYS, useRpc, type EnrichStatus } from '../lib/api'
 import { cx } from '../lib/util'
-import { Badge, Button, Input, Label, Select, Textarea } from './ui'
+import { Badge, Button, Input, Label, Select, Spinner, Textarea } from './ui'
 
 export const STATUS: Record<EnrichStatus, { label: string; tone: 'amber' | 'blue' | 'red' | 'green' | 'slate' }> = {
   pending: { label: 'Awaiting approval', tone: 'amber' },
@@ -72,21 +74,49 @@ export function DecideForm({ id, name, onDone }: { id: string; name: string; onD
   )
 }
 
-export function CompleteForm({ id, name, needs, onDone }: { id: string; name: string; needs: string[]; onDone: () => void }) {
-  const [email, setEmail] = useState(''); const [phone, setPhone] = useState(''); const [note, setNote] = useState('')
+const FIELDS: [key: string, label: string, placeholder: string][] = [
+  ['email', 'Work email', 'name@company.com'], ['alt_email', 'Personal email', 'name@gmail.com'],
+  ['phone', 'Phone', '+91 …'], ['phone_2', 'Phone 2', ''], ['phone_3', 'Phone 3', ''], ['linkedin_url', 'LinkedIn (public link)', 'https://www.linkedin.com/in/…'],
+  ['first_name', 'First name', ''], ['last_name', 'Last name', ''],
+  ['current_position', 'Current title', 'Senior DFT Engineer'], ['current_organization', 'Current company', ''],
+  ['city', 'City', ''], ['state', 'State', ''], ['country', 'Country', ''], ['experience_years', 'Experience (years)', '8'],
+  ['notice_period', 'Notice period', '30 days'], ['current_salary', 'Current salary', ''], ['expected_salary', 'Expected salary', ''],
+]
+const NUMERIC = ['experience_years', 'current_salary', 'expected_salary']
+
+export function CompleteForm({ id, candidateId, name, needs, onDone }: { id: string; candidateId: string; name: string; needs: string[]; onDone: () => void }) {
+  const q = useQuery({
+    queryKey: ['enrich-candidate', candidateId], gcTime: 0,
+    queryFn: () => unwrap<Record<string, unknown>>(supabase.from('candidates').select(`skills,${FIELDS.map((f) => f[0]).join(',')}`).eq('id', candidateId).single() as never),
+  })
+  const [edit, setEdit] = useState<Record<string, string>>({}); const [note, setNote] = useState('')
   const m = useRpc('complete_enrichment', { ok: 'Saved — requester notified', invalidate: ENRICH_KEYS, onDone })
-  const send = (found: boolean) => m.mutate({ p_id: id, p_found: found, p_email: email, p_phone: phone, p_note: note })
+  if (q.isLoading) return <Spinner />
+  if (q.error) return <p className="text-sm text-red-600">{(q.error as Error).message}</p>
+  const was = (k: string) => { const v = q.data?.[k]; return Array.isArray(v) ? v.join(', ') : v == null ? '' : String(v) }
+  const val = (k: string) => edit[k] ?? was(k)
+  const set = (k: string) => (e: { target: { value: string } }) => setEdit((x) => ({ ...x, [k]: e.target.value }))
+  // only what the admin actually changed; clearing a box leaves the saved value alone
+  const changed: Record<string, string> = Object.fromEntries(Object.entries(edit).map(([k, v]) => [k, v.trim()]).filter(([k, v]) => v && v !== was(k)))
+  const send = (found: boolean) => {
+    const { email, phone, skills, ...rest } = changed
+    const details = { ...rest, ...(skills ? { skills: skills.split(/[,;|\n]/).map((s) => s.trim()).filter(Boolean) } : {}) }
+    m.mutate({ p_id: id, p_found: found, p_email: email ?? '', p_phone: phone ?? '', p_note: note, p_details: details })
+  }
   return (
     <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); send(true) }}>
-      <p className="text-sm text-slate-600">Add the contact details you found for <b>{name}</b>. They are saved to the candidate and queued to sync to RecruitCRM.</p>
-      <div className="grid grid-cols-2 gap-3">
-        <div><Label hint={needs.includes('email') ? 'requested' : ''}>Email</Label><Input type="email" autoFocus value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@company.com" /></div>
-        <div><Label hint={needs.includes('phone') ? 'requested' : ''}>Phone</Label><Input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+91 …" /></div>
+      <p className="text-sm text-slate-600">Add what you found for <b>{name}</b>. Changes are saved to the candidate and queued to sync to RecruitCRM.</p>
+      <div className="grid max-h-[55vh] gap-3 overflow-auto px-0.5 pb-1 scroll-thin sm:grid-cols-2">
+        {FIELDS.map(([k, label, ph]) => (
+          <div key={k}><Label hint={needs.includes(k) ? 'requested' : ''}>{label}</Label>
+            <Input type={k === 'email' || k === 'alt_email' ? 'email' : NUMERIC.includes(k) ? 'number' : 'text'} min={0} step="any" autoFocus={k === 'email'} value={val(k)} onChange={set(k)} placeholder={ph} /></div>
+        ))}
+        <div className="sm:col-span-2"><Label hint="separate with commas">Skills</Label><Textarea rows={2} value={val('skills')} onChange={set('skills')} placeholder="DFT, Scan, ATPG" /></div>
       </div>
       <div><Label hint="optional">Note to requester</Label><Textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Source, confidence, anything they should know" /></div>
       <div className="flex justify-between gap-2">
         <Button variant="secondary" type="button" loading={m.isPending} onClick={() => send(false)}>Couldn't find</Button>
-        <div className="flex gap-2"><Button variant="secondary" type="button" onClick={onDone}>Cancel</Button><Button type="submit" loading={m.isPending} disabled={!email.trim() && !phone.trim()}>Save details</Button></div>
+        <div className="flex gap-2"><Button variant="secondary" type="button" onClick={onDone}>Cancel</Button><Button type="submit" loading={m.isPending} disabled={!Object.keys(changed).length}>Save details</Button></div>
       </div>
     </form>
   )
