@@ -15,20 +15,34 @@ function scrapeProfiles() {
     return { current_title: lines[0] && lines[0] !== location ? lines[0].slice(0, 200) : '', location: location.split(' · ')[0] }
   }
 
+  // The page has other headings (in Recruiter, the project name comes first), so check a heading against
+  // the person's public link before trusting it. If nothing is certain, leave it blank for the user to type.
+  const profileName = (linkedin, inRecruiter) => {
+    const flat = (s) => s.normalize('NFKD').toLowerCase().replace(/[^a-z]/g, '')
+    const slug = flat(decodeURIComponent(linkedin.split('/in/')[1] || ''))
+    const title = nameOf(document.title.replace(/^\(\d+\)\s*/, '').split(' | ')[0])
+    const specific = ['.profile__topcard-wrapper [data-test-row-lockup-full-name]', '.profile__topcard-wrapper .artdeco-entity-lockup__title', '[data-test-profile-container] .artdeco-entity-lockup__title']
+      .map((q) => nameOf(document.querySelector(q)?.innerText)).filter(isName)
+    const all = [...specific, ...(inRecruiter ? [] : [title]),
+      ...[...document.querySelectorAll('[data-test-row-lockup-full-name], .artdeco-entity-lockup__title, h1, h2, h3')].map((e) => nameOf(e.innerText)),
+      ...[...document.querySelectorAll('img[alt]')].map((e) => nameOf(e.alt))].filter(isName)
+    const matches = (n) => slug && n.split(/[\s.,()-]+/).map(flat).some((w) => w.length >= 4 && slug.includes(w))
+    return all.find(matches) || specific[0] || (inRecruiter ? '' : [title, nameOf(document.querySelector('main h1, h1')?.innerText)].find(isName) || '')
+  }
+
   const here = location.href
   // a single open profile
   if (pub(here) || rec(here)) {
-    const h = document.querySelector('[data-test-row-lockup-full-name], .profile__topcard-wrapper .artdeco-entity-lockup__title, main h1, h1')
-    const name = nameOf(h && h.innerText) || nameOf(document.title.replace(/^\(\d+\)\s*/, '').split(' | ')[0])
     let linkedin = pub(here)
     if (!linkedin) {
       const a = document.querySelector('a[data-test-public-profile-link], a[href*="linkedin.com/in/"]')
       const t = document.querySelector('[data-test-personal-info-profile-link-text]')
       linkedin = pub(a && a.href) || pub(t && t.textContent)
     }
+    const name = profileName(linkedin, !pub(here))
     const title = document.querySelector('[data-test-row-lockup-headline], .profile__topcard-wrapper .artdeco-entity-lockup__subtitle, main .text-body-medium')
     const loc = document.querySelector('[data-test-row-lockup-location], main span.text-body-small.inline.break-words')
-    return isName(name) ? [{ full_name: name, linkedin_url: linkedin, recruiter_profile_url: rec(here), current_title: clean(title && title.innerText).slice(0, 200), location: clean(loc && loc.innerText).slice(0, 100) }] : []
+    return name || linkedin || rec(here) ? [{ full_name: name, linkedin_url: linkedin, recruiter_profile_url: rec(here), current_title: clean(title && title.innerText).slice(0, 200), location: clean(loc && loc.innerText).slice(0, 100) }] : []
   }
 
   // a list: recruiter activity, project pipeline, search results, connections

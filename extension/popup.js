@@ -12,7 +12,7 @@ function render() {
   $('submit').disabled = !basket.length
   $('list').replaceChildren(...basket.map((p, i) => {
     const li = document.createElement('li'); const box = document.createElement('div')
-    const name = Object.assign(document.createElement('input'), { value: p.full_name, title: 'Edit if the name was read wrong' })
+    const name = Object.assign(document.createElement('input'), { value: p.full_name, placeholder: 'Type the name', title: 'Edit if the name was read wrong' })
     name.onchange = () => { basket[i].full_name = name.value.trim(); persist() }
     const sub = Object.assign(document.createElement('small'), { textContent: [p.current_title, p.location].filter(Boolean).join(' · ') })
     box.append(name, sub)
@@ -90,7 +90,9 @@ $('signout').onclick = async () => { await store.remove('session'); showSignedIn
 $('clear').onclick = async () => { basket = []; await persist(); render(); say('') }
 
 $('save').onsubmit = async (e) => {
-  e.preventDefault(); $('submit').disabled = true
+  e.preventDefault()
+  if (basket.some((p) => !p.full_name)) return say('Type the missing name in the list first.', 'err')
+  $('submit').disabled = true
   const job = $('job').value; const tag = $('tag').value.trim()
   const total = { new_people: 0, existing: 0, skipped: 0, assigned: 0, requested: 0 }
   try {
