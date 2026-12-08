@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Check, Copy, Download, ExternalLink, FileText, Mail, MapPin, MessageSquare, Pencil, Phone, Plus, Search, Sparkles, X } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
-import { useCandidate, useCandidateAssignments, useCandidateEnrichment, useNotes, useRpc, useStages, useTasks } from '../lib/api'
+import { useCandidate, useCandidateAssignments, useCandidateEnrichment, useNotes, useRpc, useStages, useTasks, useWorkExperience } from '../lib/api'
 import { ago, fmtDate, money, place, cx } from '../lib/util'
 import { Avatar, Badge, Button, Drawer, Modal, Select, Spinner, SyncBadge, Textarea, Verified, useToast } from './ui'
 import { Briefcase, Clock } from 'lucide-react'
@@ -105,6 +105,7 @@ export default function CandidateDrawer({ id, onClose }: { id: string | null; on
                 <Card title="Tags">
                   {c.data.tags?.length ? <div className="flex flex-wrap gap-1.5">{c.data.tags.map((s) => <Badge key={s} tone="slate">{s}</Badge>)}</div> : <div className="text-sm text-slate-500">No tags.</div>}
                 </Card>
+                <ExperienceCard candidateId={c.data.id} />
                 <Card title="Skills">
                   {c.data.skills.length ? <div className="flex flex-wrap gap-1.5">{c.data.skills.map((s) => <Badge key={s} tone="brand">{s}</Badge>)}</div> : <div className="text-sm text-slate-500">No skills recorded.</div>}
                   {canWrite && <Button size="sm" variant="secondary" className="mt-3" onClick={() => setLookup(true)}><Search className="h-3.5 w-3.5" />Look up skills</Button>}
@@ -139,6 +140,20 @@ const D = ({ k, v }: { k: string; v?: string | null }) => <div><dt className="te
 const Chip = ({ icon: Icon, children }: { icon: typeof Mail; children: React.ReactNode }) => (
   <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 text-xs text-slate-600"><Icon className="h-3 w-3 text-slate-400" />{children}</span>
 )
+function ExperienceCard({ candidateId }: { candidateId: string }) {
+  const q = useWorkExperience(candidateId)
+  if (!q.data?.length) return null
+  return (
+    <Card title="Experience">
+      <ol className="space-y-2">
+        {q.data.map((w) => (
+          <li key={w.id} className="text-sm"><div className="font-medium text-slate-800">{w.title ?? 'Role not listed'}</div><div className="text-xs text-slate-500">{w.company}{w.is_current && <> · <span className="text-emerald-600">latest</span></>}</div></li>
+        ))}
+      </ol>
+    </Card>
+  )
+}
+
 function LinkBtn({ href, icon: Icon, children, external }: { href?: string; icon: typeof Mail; children: React.ReactNode; external?: boolean }) {
   const cls = 'inline-flex h-9 items-center gap-1.5 rounded-lg border px-3.5 text-sm font-medium transition'
   if (!href) return <span className={cx(cls, 'cursor-not-allowed border-dashed border-slate-200 text-slate-400')}><Icon className="h-4 w-4" />{children}</span>

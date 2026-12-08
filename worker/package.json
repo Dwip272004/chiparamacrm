@@ -14,6 +14,7 @@
     "export:linkedin": "node --env-file=../.env.local src/export-linkedin.js",
     "skills:search": "node --env-file=../.env.local src/skills-backfill.js search",
     "skills:apply": "node --env-file=../.env.local src/skills-backfill.js apply",
+    "skills:profiles": "node --env-file=../.env.local src/skills-backfill.js profiles",
     "skills:resume": "node --env-file=../.env.local src/resume-skills.js run",
     "skills:resume:apply": "node --env-file=../.env.local src/resume-skills.js apply"
   },

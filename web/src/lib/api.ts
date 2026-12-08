@@ -26,6 +26,12 @@ export const useCandidate = (id?: string) => useQuery({
   queryKey: keys.cand(id ?? ''), enabled: !!id,
   queryFn: () => unwrap<Candidate>(supabase.from('candidates').select('*').eq('id', id!).single()),
 })
+export const useWorkExperience = (id: string) => useQuery({
+  queryKey: ['cand-exp', id],
+  // listed newest first, in the order the source gave them
+  queryFn: async () => (await unwrap<{ id: string; title: string | null; company: string | null; is_current: boolean | null; raw: { position?: number } | null }[]>(
+    supabase.from('candidate_work_experience').select('id,title,company,is_current,raw').eq('candidate_id', id))).sort((x, y) => (x.raw?.position ?? 99) - (y.raw?.position ?? 99)),
+})
 export interface Assignment extends JobCandidate { jobs: { id: string; name: string; status: string | null; company_name: string | null; pipeline_id: string | null } }
 export const useCandidateAssignments = (id?: string) => useQuery({
   queryKey: ['cand-assign', id], enabled: !!id,

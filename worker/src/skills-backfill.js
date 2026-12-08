@@ -2,6 +2,8 @@
 // (public skills + job history, no contact details, no contact credits).
 //   npm run skills:search -- --limit 100    look up + record proposals (does NOT change any candidate)
 //   npm run skills:apply                    apply the recorded proposals (queues the change for RecruitCRM)
+//   npm run skills:profiles -- --target 250 look up AND apply until 250 candidates are filled: skills, job
+//                                           history and any blank title / company / location
 // A candidate is only proposed when the match is unambiguous: exact name AND a second signal
 // (company / job title / location), a high score, and a clear gap to the runner-up.
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -65,20 +67,22 @@ async function lookup(c) {
   const corroborated = best.why.some((w) => !/name$/i.test(w));
   if (!best.why.includes('Exact name') || !corroborated || best.score < MIN) return { ...row, status: 'low_confidence' };
   if (second && best.score - second.score < MARGIN) return { ...row, status: 'ambiguous' };
-  return { ...row, status: 'proposed', proposed_skills: best.skills.slice(0, MAXSK) };
+  return { ...row, status: 'proposed', proposed_skills: best.skills.slice(0, MAXSK), profile: { location: best.location, openToWork: best.openToWork, experience: best.experience ?? [] } };
 }
 
 async function runSearch() {
   if (!process.env.SIGNALHIRE_API_KEY) throw new Error('SIGNALHIRE_API_KEY missing (add it to .env.local)');
   const counts = {}; const preview = []; let done = 0, offset = 0, stop = false;
-  while (done < LIMIT && !stop) {
+  const TARGET = mode === 'profiles' ? arg('target', 100) : null, filled = { people: 0, skills: 0, jobs: 0, fields: 0 };
+  const limit = TARGET ? Infinity : LIMIT;
+  while (done < limit && !stop && !(TARGET && filled.people >= TARGET)) {
     const cands = await db.select('candidates', `select=id,full_name,current_position,current_organization,city,state,country&skills=eq.%7B%7D&order=rc_updated_at.desc.nullslast,id.asc&limit=200&offset=${offset}`);
     if (!cands.length) break;
     offset += cands.length;
     const seen = new Set((await db.select('skill_lookups', `select=candidate_id&candidate_id=in.(${cands.map((c) => c.id).join(',')})`)).map((r) => r.candidate_id));
     const todo = cands.filter((c) => !seen.has(c.id) && c.full_name?.trim().split(/\s+/).length >= 2 && (c.current_organization || c.city || c.country));
-    for (let i = 0; i < todo.length && done < LIMIT && !stop; i += CONC) {
-      const group = todo.slice(i, Math.min(i + CONC, i + (LIMIT - done)));
+    for (let i = 0; i < todo.length && done < limit && !stop && !(TARGET && filled.people >= TARGET); i += CONC) {
+      const group = todo.slice(i, i + Math.min(CONC, limit - done, TARGET ? TARGET - filled.people : CONC));
       const rows = [];
       await Promise.all(group.map(async (c) => {
         try { const r = await lookup(c); rows.push(r); counts[r.status] = (counts[r.status] ?? 0) + 1; if (r.status === 'proposed') preview.push({ c, r }); }
@@ -86,8 +90,14 @@ async function runSearch() {
       }));
       const K = ['candidate_id', 'status', 'signalhire_uid', 'matched_name', 'matched_location', 'score', 'second_score', 'reasons', 'proposed_skills', 'searched_at'];
       if (rows.length) await db.upsert('skill_lookups', rows.map((r) => Object.fromEntries(K.map((k) => [k, r[k] ?? null]))), 'candidate_id', 'candidate_id');
+      if (TARGET) for (const r of rows.filter((x) => x.status === 'proposed')) {
+        try {
+          const a = await db.rpc('apply_looked_up_profile', { p_candidate: r.candidate_id, p_skills: r.proposed_skills, p_uid: r.signalhire_uid, p_profile: r.profile });
+          filled.people++; filled.skills += a.skills; filled.jobs += a.jobs; filled.fields += a.fields ? 1 : 0;
+        } catch (e) { log(`  failed ${r.candidate_id}: ${e.message}`); }
+      }
       done += rows.length;
-      if (done % 20 < CONC) log(`  ${done}/${LIMIT} looked up`, JSON.stringify(counts));
+      if (done % 20 < CONC) log(`  ${done} looked up`, JSON.stringify(counts), TARGET ? JSON.stringify(filled) : '');
       await sleep(400);
     }
   }
@@ -96,6 +106,7 @@ async function runSearch() {
   const csv = ['candidate,company,location,matched_name,matched_location,score,reasons,skills', ...preview.map(({ c, r }) => [c.full_name, c.current_organization, [c.city, c.country].filter(Boolean).join(', '), r.matched_name, r.matched_location, r.score, r.reasons.join(' + '), r.proposed_skills.slice(0, 10).join('; ')].map(q).join(','))].join('\n');
   writeFileSync('../exports/skills_backfill_preview.csv', csv + '\n');
   log('done', JSON.stringify(counts), `| preview: exports/skills_backfill_preview.csv (${preview.length} proposed this run)`);
+  if (TARGET) log('filled', JSON.stringify(filled));
 }
 
 async function runApply() {
