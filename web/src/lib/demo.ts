@@ -150,7 +150,8 @@ function search(a: any) {
     const hay = [c.full_name, c.email, c.current_position, c.current_organization, c.city, ...c.skills].join(' ').toLowerCase()
     if (!q.every((t: string) => hay.includes(t))) return false
     if (!csv(a.p_city).every((t) => [c.city, c.state, c.country].join(' ').toLowerCase().includes(t))) return false
-    if (a.p_skill_bool?.length && !a.p_skill_bool.some((cl: any) => cl.p.every((x: string) => c.skills.some((s: string) => s.toLowerCase().includes(x.replace(/\\/g, '')))) && !cl.n.some((x: string) => c.skills.some((s: string) => s.toLowerCase().includes(x.replace(/\\/g, '')))))) return false
+    const bool = (rpn: string[] | null, text: string) => { if (!rpn?.length) return true; const s: boolean[] = []; for (const x of rpn) { if (x === '!') s.push(!s.pop()); else if (x === '&' || x === '|') { const b = s.pop()!, y = s.pop()!; s.push(x === '&' ? y && b : y || b) } else s.push(text.toLowerCase().includes(x.slice(1).replace(/\\/g, ''))) } return s[s.length - 1] }
+    if (!bool(a.p_skill_rpn, c.skills.join('\n')) || !bool(a.p_q_rpn, hay)) return false
     if (!csv(a.p_skill).every((t) => c.skills.some((s: string) => s.toLowerCase().includes(t)))) return false
     const e = !!c.email, p = !!c.phone
     if (a.p_contact === 'verified' && !(e && p)) return false
