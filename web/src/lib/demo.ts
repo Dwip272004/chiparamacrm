@@ -94,7 +94,7 @@ const job_statuses = ['Pending Review', 'Open', 'Active', 'On Hold', 'Filled', '
 const tables: Record<string, any[]> = {
   candidate_batches, job_statuses, outreach, outreach_activity: outreachActivity,
   team_members: team, candidates, jobs, job_candidates: jobCands, pipeline_stages: stages, tasks, notes, chat_messages: chat, enrichment_requests: enrich, enrichment_events: [], notifications: notifs,
-  team_invites: [], sync_state: [{ entity: 'candidates', last_synced_at: iso(8 * 60_000), last_status: 'ok' }, { entity: 'jobs', last_synced_at: iso(9 * 60_000), last_status: 'ok' }], sync_runs: [], sync_outbox: [],
+  hotlist: [], team_invites: [], sync_state: [{ entity: 'candidates', last_synced_at: iso(8 * 60_000), last_status: 'ok' }, { entity: 'jobs', last_synced_at: iso(9 * 60_000), last_status: 'ok' }], sync_runs: [], sync_outbox: [],
 }
 
 /* ---------- tiny query builder ---------- */
@@ -193,6 +193,7 @@ const rpcs: Record<string, (a: any) => any> = {
   enrichment_counts: () => ({ pending: 2, approved: 0, enriched: 1, not_found: 0, rejected: 0, mine_open: 1 }),
   chat_unread: () => 2,
   claim_membership: () => null,
+  toggle_hotlist: (a) => { const h = tables.hotlist; const i = h.findIndex((x) => x.candidate_id === a.p_candidate); if (a.p_on && i < 0) h.unshift({ candidate_id: a.p_candidate, created_at: new Date().toISOString() }); if (!a.p_on && i >= 0) h.splice(i, 1); return a.p_on },
   job_stats: () => jobs.map((j) => {
     const rows = jobCands.filter((x) => x.job_id === j.id)
     return {

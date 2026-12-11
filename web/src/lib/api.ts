@@ -90,6 +90,21 @@ export function useRpc<A extends object>(fn: string, opts: { ok?: string; invali
   })
 }
 
+// ---------- Hotlist (each user's own starred candidates) ----------
+export interface HotItem { candidate_id: string; created_at: string; candidates: { id: string; full_name: string; email: string | null; phone: string | null; current_position: string | null; current_organization: string | null; city: string | null; country: string | null; linkedin_url: string | null } | null }
+export const useHotlist = () => useQuery({
+  queryKey: ['hotlist'], staleTime: 30_000,
+  queryFn: () => unwrap<HotItem[]>(supabase.from('hotlist').select('candidate_id,created_at,candidates(id,full_name,email,phone,current_position,current_organization,city,country,linkedin_url)').order('created_at', { ascending: false }) as never),
+})
+export function useToggleHot() {
+  const qc = useQueryClient(); const toast = useToast()
+  return useMutation({
+    mutationFn: (a: { id: string; on: boolean }) => unwrap<boolean>(supabase.rpc('toggle_hotlist', { p_candidate: a.id, p_on: a.on })),
+    onSuccess: (_r, a) => { toast(a.on ? 'Added to your hotlist' : 'Removed from your hotlist'); void qc.invalidateQueries({ queryKey: ['hotlist'] }) },
+    onError: (e: Error) => toast(e.message, 'err'),
+  })
+}
+
 // ---------- Enrichment ----------
 export type EnrichStatus = 'pending' | 'approved' | 'rejected' | 'enriched' | 'not_found' | 'cancelled'
 export interface EnrichmentReq {

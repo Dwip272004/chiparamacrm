@@ -8,6 +8,7 @@ import { Avatar, Badge, Button, Card, Empty, Input, PageHeader, Spinner, SyncBad
 import { useShell } from '../components/Shell'
 import { PickJobModal } from '../components/AssignModal'
 import ImportCandidates from '../components/ImportCandidates'
+import HotStar from '../components/HotStar'
 
 const PAGE = 50
 
@@ -108,7 +109,7 @@ export default function Candidates() {
                 className={cx('group cursor-pointer border-b border-slate-100 transition last:border-0 hover:bg-brand-50/40', sel.has(c.id) && 'bg-brand-50/60', cursor === i && 'bg-brand-50/60 outline outline-1 -outline-offset-1 outline-brand-500/40')}>
                 <td className="px-4" onClick={(e) => e.stopPropagation()}><input type="checkbox" checked={sel.has(c.id)} onChange={() => toggle(c.id)} className="h-4 w-4 rounded accent-[#4f46e5]" /></td>
                 <td className="py-3 pr-4"><div className="flex items-center gap-3"><Avatar name={c.full_name} size={9} />
-                  <div className="min-w-0"><div className="flex items-center gap-1.5 font-semibold text-slate-900">{c.full_name || 'Unnamed'}<Verified email={c.email} phone={c.phone} /><SyncBadge status={c.sync_status} />{c.off_limit && <Badge tone="red">Off limit</Badge>}</div>
+                  <div className="min-w-0"><div className="flex items-center gap-1.5 font-semibold text-slate-900"><HotStar id={c.id} className="-ml-1" />{c.full_name || 'Unnamed'}<Verified email={c.email} phone={c.phone} /><SyncBadge status={c.sync_status} />{c.off_limit && <Badge tone="red">Off limit</Badge>}</div>
                     <div className="truncate text-xs text-slate-500">{c.email || c.phone || <span className="text-slate-400">No contact details</span>}</div></div></div></td>
                 <td className="max-w-[220px] pr-4"><div className="truncate font-medium text-slate-700">{c.current_position || '—'}</div><div className="truncate text-xs text-slate-500">{c.current_organization}</div></td>
                 <td className="pr-4 text-slate-600">{place(c) || '—'}</td>

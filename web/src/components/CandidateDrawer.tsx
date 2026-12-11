@@ -13,6 +13,7 @@ import { RichText } from './Rich'
 import DocxPreview from './DocxPreview'
 import { EnrichBadge, RequestForm } from './Enrichment'
 import SkillLookup from './SkillLookup'
+import HotStar from './HotStar'
 
 function Copy_({ text, icon: Icon, label }: { text: string; icon: typeof Mail; label?: string }) {
   const toast = useToast()
@@ -44,7 +45,7 @@ export default function CandidateDrawer({ id, onClose }: { id: string | null; on
             <div className="flex items-center justify-between">
               <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Candidate profile</span>
               <div className="flex items-center gap-0.5">
-                <Button size="sm" variant="ghost" onClick={() => { onClose(); navigate(`/chat?ref=${c.data!.id}`) }}><MessageSquare className="h-3.5 w-3.5" />Discuss</Button>
+                <HotStar id={c.data.id} label className="!px-2.5 !py-1.5" /><Button size="sm" variant="ghost" onClick={() => { onClose(); navigate(`/chat?ref=${c.data!.id}`) }}><MessageSquare className="h-3.5 w-3.5" />Discuss</Button>
                 {canWrite && <Button size="sm" variant="ghost" onClick={() => { setEdit(true); setTab('overview') }}><Pencil className="h-3.5 w-3.5" />Edit</Button>}
                 <button onClick={onClose} aria-label="Close" className="ml-1 rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"><X className="h-4 w-4" /></button>
               </div>
