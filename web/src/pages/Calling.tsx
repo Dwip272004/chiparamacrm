@@ -6,6 +6,7 @@ import { useCallList, useMembers, useRpc } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { callBucket, claimOf, fmtDateTime, sortForCalling, statusMeta, type CallRow } from '../lib/calling'
 import { cx } from '../lib/util'
+import HotStar from '../components/HotStar'
 import { Avatar, Badge, Button, Card, Empty, Input, Modal, PageHeader, Segmented, Select, Spinner, useToast } from '../components/ui'
 
 export const CallBadge = ({ status }: { status: string }) => { const m = statusMeta('call', status); return <Badge tone={m?.tone ?? 'slate'} dot>{m?.label ?? status}</Badge> }
@@ -110,7 +111,7 @@ export default function Calling() {
             <tbody>
               {visible.slice(0, limit).map((r) => { const c = cand(r); const j = jobOf(r); const cl = claim(r); const locked = !workable(r); return (
                 <tr key={r.job_candidate_id} onClick={() => open(r)} className={cx('border-b border-slate-100 transition last:border-0', locked ? 'cursor-not-allowed opacity-60' : 'cursor-pointer hover:bg-brand-50/40')}>
-                  <td className="px-5 py-3"><div className="flex items-center gap-3"><Avatar name={c.full_name} size={8} /><div className="min-w-0"><div className="flex items-center gap-1.5 font-semibold text-slate-900">{c.full_name}{locked && <Lock className="h-3.5 w-3.5 text-slate-400" />}</div><div className="truncate text-xs text-slate-500">{[c.current_position, c.current_organization].filter(Boolean).join(' · ')}</div></div></div></td>
+                  <td className="px-5 py-3"><div className="flex items-center gap-3"><Avatar name={c.full_name} size={8} /><div className="min-w-0"><div className="flex items-center gap-1.5 font-semibold text-slate-900"><HotStar id={c.id} className="-ml-1" />{c.full_name}{locked && <Lock className="h-3.5 w-3.5 text-slate-400" />}</div><div className="truncate text-xs text-slate-500">{[c.current_position, c.current_organization].filter(Boolean).join(' · ')}</div></div></div></td>
                   <td className="whitespace-nowrap pr-4 font-mono text-[13px] text-slate-700">{locked ? '••••••••' : c.phone ?? '—'}</td>
                   <td className="max-w-[200px] pr-4 text-xs"><span className="font-mono text-slate-500">{j?.job_code}</span> <span className="text-slate-700">{j?.name}</span></td>
                   <td className="pr-4">{r.candidate_batches ? <Badge>{r.candidate_batches.tag}</Badge> : <span className="text-slate-300">—</span>}</td>

@@ -7,6 +7,7 @@ import { useAuth } from '../lib/auth'
 import { supabase, unwrap } from '../lib/supabase'
 import { CALL_OUTCOMES, CHANNELS, callBucket, claimOf, fmtDateTime, sortForCalling, statusMeta, type CallRow } from '../lib/calling'
 import { cx } from '../lib/util'
+import HotStar from '../components/HotStar'
 import { Avatar, Badge, Button, Card, Empty, Spinner, Textarea, useToast } from '../components/ui'
 import { RichText } from '../components/Rich'
 import { CallBadge } from './Calling'
@@ -122,7 +123,7 @@ function Profile({ row, pos, total, upNext, nextId, prevId, onGo, onSaved }: { r
           <Card className="flex flex-wrap items-start gap-5 p-6">
             <Avatar name={c.full_name} size={16} className="shadow-card" />
             <div className="min-w-0 flex-1">
-              <h1 className="text-2xl font-semibold tracking-tight text-slate-900">{c.full_name}</h1>
+              <div className="flex items-center gap-1.5"><h1 className="text-2xl font-semibold tracking-tight text-slate-900">{c.full_name}</h1><HotStar id={c.id} label className="!px-2" /></div>
               <div className="text-sm text-slate-600">{[c.current_position, c.current_organization].filter(Boolean).join(' at ') || 'No current role on file'}</div>
               <div className="mt-2.5 flex flex-wrap gap-1.5">
                 {[c.city && [c.city, c.country].filter(Boolean).join(', '), c.experience_years != null && `${c.experience_years} yrs experience`].filter(Boolean).map((t) => <Badge key={t as string}>{t as string}</Badge>)}
