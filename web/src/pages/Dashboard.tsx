@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom'
-import { Activity, Mail, Phone, Star, AlertCircle, AlertTriangle, ArrowUpRight, Briefcase, CheckSquare, Clock, FileText, Layers, MoveRight, Plus, UserPlus, Users } from 'lucide-react'
+import { Activity, AlertCircle, AlertTriangle, ArrowUpRight, Briefcase, CheckSquare, Clock, FileText, Layers, MoveRight, Plus, UserPlus, Users } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { useDashboard, useHotlist, useInsights, useRpc, useTasks, useToggleHot } from '../lib/api'
+import { useDashboard, useInsights, useRpc, useTasks } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { ago, cx, fmtDate } from '../lib/util'
 import { Avatar, Badge, Button, Card as Surface, Spinner } from '../components/ui'
@@ -101,26 +101,6 @@ const ListRow = ({ to, onClick, title, sub, right }: { to?: string; onClick?: ()
   return to ? <Link to={to} className={cls}>{body}</Link> : <button onClick={onClick} className={cls}>{body}</button>
 }
 
-function HotlistPanel() {
-  const shell = useShell(); const hot = useHotlist(); const toggle = useToggleHot()
-  const items = (hot.data ?? []).filter((h) => h.candidates)
-  return (
-    <Panel title="My hotlist" right={<span className="inline-flex items-center gap-1 text-xs text-slate-400"><Star className="h-3 w-3 fill-amber-400 text-amber-400" />{items.length} starred · only you can see this</span>}>
-      {hot.isLoading ? <Spinner /> : !items.length ? <div className="py-4 text-center text-sm text-slate-400">Click the star next to any candidate to keep them here for quick contact.</div> : (
-        <div className="grid gap-x-6 md:grid-cols-2 xl:grid-cols-3">
-          {items.map((h) => { const c = h.candidates!; return (
-            <div key={h.candidate_id} className="flex items-center gap-3 border-b border-slate-100 py-2.5">
-              <button onClick={() => shell.openCandidate(c.id)} className="flex min-w-0 flex-1 items-center gap-3 text-left"><Avatar name={c.full_name} size={9} />
-                <span className="min-w-0"><span className="block truncate text-sm font-medium text-slate-800 hover:text-brand-700">{c.full_name}</span><span className="block truncate text-xs text-slate-500">{[c.current_position, c.current_organization].filter(Boolean).join(' at ') || '—'}</span></span></button>
-              {c.phone && <a href={`tel:${c.phone.replace(/\s/g, '')}`} title={`Call ${c.phone}`} className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-brand-600"><Phone className="h-4 w-4" /></a>}
-              {c.email && <a href={`mailto:${c.email}`} title={`Email ${c.email}`} className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-brand-600"><Mail className="h-4 w-4" /></a>}
-              <button onClick={() => toggle.mutate({ id: c.id, on: false })} title="Remove from hotlist" className="rounded-lg p-1.5 text-amber-500 hover:bg-amber-50"><Star className="h-4 w-4" fill="currentColor" /></button>
-            </div>) })}
-        </div>)}
-    </Panel>
-  )
-}
-
 export default function Dashboard() {
   const { member, canWrite, isAdmin } = useAuth(); const shell = useShell()
   const d = useDashboard(); const ins = useInsights(); const mine = useTasks('mine', undefined, member?.user_id)
@@ -147,8 +127,6 @@ export default function Dashboard() {
         <Kpi to="/jobs" icon={<Briefcase className="h-5 w-5" />} n={s.open_jobs ?? 0} text="Open jobs" tone="violet" sub={`${(s.active_assignments ?? 0).toLocaleString()} candidates in active pipelines`} />
         <Kpi to="/candidates" icon={<Users className="h-5 w-5" />} n={s.candidates ?? 0} text="Candidates" tone="sky" sub={`${pipePct}% in a pipeline`} />
       </div>
-
-      <HotlistPanel />
 
       <Surface className="grid grid-cols-2 divide-x divide-y divide-slate-100 overflow-hidden lg:grid-cols-5 lg:divide-y-0">
         <Stat icon={<UserPlus className="h-[18px] w-[18px]" />} n={i?.new_candidates_7d ?? '…'} text="New candidates · 7 days" tone="green" sub={i ? `${i.new_candidates_30d} in 30 days` : undefined} />

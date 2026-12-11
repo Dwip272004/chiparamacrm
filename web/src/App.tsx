@@ -7,6 +7,7 @@ import Candidates from './pages/Candidates'
 import Jobs from './pages/Jobs'
 import JobDetail from './pages/JobDetail'
 import Tasks from './pages/Tasks'
+import Hotlist from './pages/Hotlist'
 import Calling from './pages/Calling'
 import CallProfile from './pages/CallProfile'
 import Submission from './pages/Submission'
@@ -36,6 +37,7 @@ export default function App() {
       <Route element={<Shell />}>
         <Route index element={<Dashboard />} />
         <Route path="candidates" element={<Candidates />} />
+        <Route path="hotlist" element={<Hotlist />} />
         <Route path="jobs" element={<Jobs />} />
         <Route path="jobs/:id" element={<JobDetail />} />
         <Route path="tasks" element={<Tasks />} />
