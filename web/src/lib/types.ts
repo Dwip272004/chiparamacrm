@@ -24,7 +24,7 @@ export interface Job {
 export interface Stage { id: string; pipeline_id: string; name: string; sort_order: number; rc_stage_id: string }
 export interface JobCandidate {
   id: string; candidate_id: string; job_id: string; stage_id: string | null; stage_name: string | null
-  stage_updated_at: string | null; sync_status: string
+  stage_updated_at: string | null; sync_status: string; assigned_at?: string | null; created_at?: string
 }
 export interface Note {
   id: string; description: string; note_type: string | null; created_by_name: string | null; created_at: string

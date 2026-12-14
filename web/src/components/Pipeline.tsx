@@ -5,6 +5,7 @@ import { useRpc, type BoardRow } from '../lib/api'
 import { ago, cx } from '../lib/util'
 import type { Stage } from '../lib/types'
 import { Avatar, Badge, Input, Spinner, SyncBadge, Verified, useToast } from './ui'
+import DateFilter, { ANY_DATE, inDateRange, isDateSet, type DateRange } from './DateFilter'
 
 const STAGE_COLORS = ['#6366f1', '#0ea5e9', '#10b981', '#f59e0b', '#ec4899', '#8b5cf6', '#14b8a6', '#f97316']
 interface Props { jobId: string; stages: Stage[]; rows: BoardRow[]; loading: boolean; canWrite: boolean; onOpen: (candidateId: string) => void }
@@ -14,17 +15,22 @@ export default function Pipeline({ jobId, stages, rows, loading, canWrite, onOpe
   const [view, setView] = useState<'list' | 'board'>('list')
   const [stage, setStage] = useState<string>('all')
   const [q, setQ] = useState('')
+  const [added, setAdded] = useState(ANY_DATE)
   const [sel, setSel] = useState<Set<string>>(new Set())
   const [dragOver, setDragOver] = useState<string | null>(null)
   const move = useRpc<{ p_job_candidate: string; p_stage: string }>('move_stage', { invalidate: [['board'], ['cand-assign'], ['dashboard'], ['job-stats']] })
   const order = useMemo(() => new Map(stages.map((s, i) => [s.id, i])), [stages])
   const name = (id: string | null) => stages.find((s) => s.id === id)?.name ?? 'No stage'
 
-  const counts = useMemo(() => { const m = new Map<string | null, number>(); rows.forEach((r) => m.set(r.stage_id, (m.get(r.stage_id) ?? 0) + 1)); return m }, [rows])
+  // Date added to this job. Older imports have no assigned date, so fall back to when the record arrived.
+  const dated = useMemo(() => rows.filter((r) => inDateRange(r.assigned_at ?? r.created_at, added)), [rows, added])
+  const counts = useMemo(() => { const m = new Map<string | null, number>(); dated.forEach((r) => m.set(r.stage_id, (m.get(r.stage_id) ?? 0) + 1)); return m }, [dated])
+  // Selected rows that the filter hides must not be moved, so a date change clears the selection.
+  const changeAdded = (v: DateRange) => { setAdded(v); setSel(new Set()) }
   const t = q.trim().toLowerCase()
   const match = (r: BoardRow) => !t || [r.candidates.full_name, r.candidates.current_position, r.candidates.current_organization, r.candidates.email].some((x) => x?.toLowerCase().includes(t))
-  const visible = useMemo(() => rows.filter((r) => match(r) && (stage === 'all' || r.stage_id === stage))
-    .sort((a, b) => (order.get(a.stage_id ?? '') ?? -1) - (order.get(b.stage_id ?? '') ?? -1) || +new Date(b.stage_updated_at ?? 0) - +new Date(a.stage_updated_at ?? 0)), [rows, stage, t, order]) // eslint-disable-line react-hooks/exhaustive-deps
+  const visible = useMemo(() => dated.filter((r) => match(r) && (stage === 'all' || r.stage_id === stage))
+    .sort((a, b) => (order.get(a.stage_id ?? '') ?? -1) - (order.get(b.stage_id ?? '') ?? -1) || +new Date(b.stage_updated_at ?? 0) - +new Date(a.stage_updated_at ?? 0)), [dated, stage, t, order]) // eslint-disable-line react-hooks/exhaustive-deps
 
   function moveTo(ids: string[], stageId: string) {
     const todo = rows.filter((r) => ids.includes(r.id) && r.stage_id !== stageId)
@@ -51,13 +57,15 @@ export default function Pipeline({ jobId, stages, rows, loading, canWrite, onOpe
   }
 
   if (loading) return <Spinner />
-  const chips: { id: string; label: string; n: number }[] = [{ id: 'all', label: 'All', n: rows.length }, ...(counts.get(null) ? [{ id: '', label: 'No stage', n: counts.get(null)! }] : []), ...stages.map((s) => ({ id: s.id, label: s.name, n: counts.get(s.id) ?? 0 }))]
+  const chips: { id: string; label: string; n: number }[] = [{ id: 'all', label: 'All', n: dated.length }, ...(counts.get(null) ? [{ id: '', label: 'No stage', n: counts.get(null)! }] : []), ...stages.map((s) => ({ id: s.id, label: s.name, n: counts.get(s.id) ?? 0 }))]
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="space-y-3 border-b border-slate-200/80 bg-white px-8 py-3">
         <div className="flex items-center gap-2">
           <div className="relative w-64"><Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" /><Input className="h-9 pl-8" placeholder="Find in this pipeline…" value={q} onChange={(e) => setQ(e.target.value)} /></div>
+          <DateFilter value={added} onChange={changeAdded} />
+          {isDateSet(added) && <span className="text-[13px] text-slate-500"><b className="font-semibold text-slate-700">{dated.length}</b> of {rows.length}</span>}
           <div className="ml-auto flex gap-0.5 rounded-lg bg-slate-100 p-0.5">
             {([['list', List, 'List'], ['board', LayoutGrid, 'Board']] as const).map(([k, Icon, l]) => (
               <button key={k} onClick={() => setView(k)} className={cx('inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition', view === k ? 'bg-white text-slate-900 shadow-card' : 'text-slate-500')}><Icon className="h-3.5 w-3.5" />{l}</button>))}
@@ -85,7 +93,7 @@ export default function Pipeline({ jobId, stages, rows, loading, canWrite, onOpe
 
       {view === 'list' ? (
         <div className="min-h-0 flex-1 overflow-auto scroll-thin bg-slate-50 p-8">
-          {visible.length === 0 ? <div className="py-12 text-center text-sm text-slate-500">{t ? 'No one matches your search.' : 'No candidates in this stage.'}</div> : (
+          {visible.length === 0 ? <div className="py-12 text-center text-sm text-slate-500">{t ? 'No one matches your search.' : isDateSet(added) ? 'No one was added in this date range.' : 'No candidates in this stage.'}</div> : (
             <div className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200/80 bg-white shadow-card">
               {visible.map((r) => (
                 <div key={r.id} onClick={() => onOpen(r.candidate_id)} className={cx('group flex cursor-pointer items-center gap-4 px-5 py-3 transition hover:bg-brand-50/40', sel.has(r.id) && 'bg-brand-50/60')}>
@@ -107,7 +115,7 @@ export default function Pipeline({ jobId, stages, rows, loading, canWrite, onOpe
       ) : (
         <div className="flex min-h-0 flex-1 gap-4 overflow-x-auto overflow-y-hidden scroll-thin bg-slate-50 p-6">
           {[...(counts.get(null) ? [{ id: null as string | null, name: 'No stage' }] : []), ...stages.map((s) => ({ id: s.id as string | null, name: s.name }))].map((col) => {
-            const cr = rows.filter((r) => r.stage_id === col.id && match(r))
+            const cr = dated.filter((r) => r.stage_id === col.id && match(r))
             return (
               <div key={col.id ?? 'none'} onDragOver={(e) => { if (canWrite && col.id) { e.preventDefault(); setDragOver(col.id) } }} onDragLeave={() => setDragOver(null)}
                 onDrop={(e) => { e.preventDefault(); setDragOver(null); const id = e.dataTransfer.getData('text/jc'); if (id && col.id) moveTo([id], col.id) }}

@@ -9,6 +9,7 @@ import { useShell } from '../components/Shell'
 import JobCard from '../components/JobCard'
 import SubmitJD from '../components/SubmitJD'
 import JobMetrics, { type Apply } from '../components/JobMetrics'
+import DateFilter, { ANY_DATE, inDateRange, isDateSet } from '../components/DateFilter'
 import { PRIORITIES, PRIORITY_ORDER, asPriority } from '../components/Priority'
 
 
@@ -22,7 +23,7 @@ export default function Jobs() {
   const [sp, setSp] = useSearchParams()
   const exact = sp.get('status') ?? ''   // exact status from a dashboard click, e.g. ?status=Closed
   const [q, setQ] = useState(''); const [status, setStatus] = useState('open')
-  const [client, setClient] = useState(''); const [location, setLocation] = useState(''); const [mode, setMode] = useState(''); const [emp, setEmp] = useState('')
+  const [added, setAdded] = useState(ANY_DATE); const [client, setClient] = useState(''); const [location, setLocation] = useState(''); const [mode, setMode] = useState(''); const [emp, setEmp] = useState('')
   const [skill, setSkill] = useState(''); const [pipe, setPipe] = useState(''); const [prio, setPrio] = useState(''); const [metrics, setMetrics] = useState(false); const [jd, setJd] = useState(false); const [sort, setSort] = useState<Sort>('updated'); const [more, setMore] = useState(false)
   const all = jobs.data ?? []
   const opts = useMemo(() => ({ clients: uniq(all.map((j) => j.company_name)), modes: uniq(all.map((j) => j.work_mode)), emps: uniq(all.map((j) => j.employment_type)) }), [all])
@@ -35,6 +36,7 @@ export default function Jobs() {
       if (exact ? (j.status ?? 'Unknown').toLowerCase() !== exact.toLowerCase() : !(status === 'all' || (status === 'open' ? isOpen : status === 'pending' ? isPending : !isOpen && !isPending))) return false
       if (t && ![j.name, j.company_name, j.city].join(' ').toLowerCase().includes(t)) return false
       if (client && j.company_name !== client) return false
+      if (!inDateRange(j.rc_created_at ?? j.created_at, added)) return false
       if (mode && j.work_mode !== mode) return false
       if (emp && j.employment_type !== emp) return false
       if (loc && ![j.city, j.state, j.country].join(' ').toLowerCase().includes(loc)) return false
@@ -52,14 +54,14 @@ export default function Jobs() {
     }
     const sorted = out.sort(by[sort])
     return { pre: sorted, list: prio ? sorted.filter((j) => asPriority(j.priority) === prio) : sorted }
-  }, [all, q, status, exact, client, location, mode, emp, skill, pipe, sort, prio])  // eslint-disable-line react-hooks/exhaustive-deps
+  }, [all, q, status, exact, client, location, mode, emp, skill, pipe, sort, prio, added])  // eslint-disable-line react-hooks/exhaustive-deps
 
   const openN = all.filter((j) => isOpenStatus(j.status)).length; const pendingN = all.filter((j) => isPendingStatus(j.status)).length
   const activeMore = [client, location, mode, emp, skill, pipe].filter(Boolean).length
-  const filtered = !!(q || exact || activeMore || prio)
-  const clearAll = () => { setQ(''); setSp({}); setClient(''); setLocation(''); setMode(''); setEmp(''); setSkill(''); setPipe(''); setPrio(''); setStatus('open') }
+  const filtered = !!(q || exact || activeMore || prio || isDateSet(added))
+  const clearAll = () => { setQ(''); setSp({}); setClient(''); setLocation(''); setMode(''); setEmp(''); setSkill(''); setPipe(''); setPrio(''); setStatus('open'); setAdded(ANY_DATE) }
   const applyMetric = (a: Apply) => {
-    setQ(''); setSp({}); setClient(a.client ?? ''); setLocation(''); setMode(a.mode ?? ''); setEmp(''); setSkill(''); setPipe(a.pipe ?? ''); setPrio(a.prio ?? '')
+    setQ(''); setSp({}); setClient(a.client ?? ''); setLocation(''); setMode(a.mode ?? ''); setEmp(''); setSkill(''); setPipe(a.pipe ?? ''); setPrio(a.prio ?? ''); setAdded(ANY_DATE)
     setStatus(a.status ?? 'all'); setMetrics(false)
   }
   const pick = (val: string, set: (v: string) => void, label: string, options: string[]) => (
@@ -90,6 +92,7 @@ export default function Jobs() {
             <SlidersHorizontal className="h-3.5 w-3.5" />More filters{activeMore > 0 && <span className="rounded-full bg-brand-600 px-1.5 text-[10px] font-semibold text-white">{activeMore}</span>}</button>
           {pick(client, setClient, 'Client', opts.clients)}
           {pick(mode, setMode, 'Work mode', opts.modes)}
+          <DateFilter value={added} onChange={setAdded} />
           {exact && <span className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-brand-600 pl-3 pr-1.5 text-[13px] font-medium text-white">Status: <b className="font-semibold">{exact}</b>
             <button onClick={() => setSp({})} title="Remove filter" className="rounded p-1 hover:bg-white/20"><X className="h-3 w-3" /></button></span>}
           <div className="ml-auto flex items-center gap-2 text-[13px] text-slate-500">
