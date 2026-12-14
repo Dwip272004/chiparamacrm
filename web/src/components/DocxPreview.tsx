@@ -5,14 +5,18 @@ import { RichText } from './Rich'
 
 // Word files can't be shown in an iframe. The file is fetched through the resume-file function (team members only),
 // converted to HTML in the browser (the converter is only downloaded when a .docx is opened) and sanitised before display.
-async function load(candidateId: string): Promise<string> {
+export async function fetchResume(candidateId: string): Promise<ArrayBuffer> {
   const { data: { session } } = await supabase.auth.getSession()
   const r = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/resume-file`, {
     method: 'POST', headers: { Authorization: `Bearer ${session?.access_token}`, apikey: import.meta.env.VITE_SUPABASE_ANON_KEY, 'Content-Type': 'application/json' },
     body: JSON.stringify({ candidate_id: candidateId }),
   })
   if (!r.ok) { let m = 'Could not load the file'; try { m = (await r.json()).message || m } catch { /* not json */ } throw new Error(m) }
-  const buf = await r.arrayBuffer()
+  return r.arrayBuffer()
+}
+
+async function load(candidateId: string): Promise<string> {
+  const buf = await fetchResume(candidateId)
   const mammoth = await import('mammoth')
   const { value } = await mammoth.convertToHtml({ arrayBuffer: buf })
   return value

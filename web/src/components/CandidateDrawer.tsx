@@ -11,6 +11,7 @@ import { PickJobModal } from './AssignModal'
 import { useShell } from './Shell'
 import { RichText } from './Rich'
 import DocxPreview from './DocxPreview'
+import PdfPreview from './PdfPreview'
 import { EnrichBadge, RequestForm } from './Enrichment'
 import SkillLookup from './SkillLookup'
 import HotStar from './HotStar'
@@ -261,7 +262,7 @@ function ResumeTab({ candidateId, resume }: { candidateId: string; resume?: { fi
         <a href={resume.file_link} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"><ExternalLink className="h-3.5 w-3.5" />New tab</a>
         <a href={resume.file_link} download={resume.filename} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-brand-700"><Download className="h-3.5 w-3.5" />Download</a>
       </div>
-      {kind === 'pdf' && <iframe key={resume.file_link} title={resume.filename} src={resume.file_link} className="min-h-[560px] w-full flex-1 rounded-xl border border-slate-200 bg-white" />}
+      {kind === 'pdf' && <PdfPreview key={candidateId} candidateId={candidateId} />}
       {kind === 'docx' && <DocxPreview key={candidateId} candidateId={candidateId} />}
       {kind === 'img' && <div className="flex-1 overflow-auto rounded-xl border border-slate-200 bg-white p-2"><img src={resume.file_link} alt={resume.filename} className="mx-auto max-w-full" /></div>}
       {kind === 'none' && (

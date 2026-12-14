@@ -7,6 +7,14 @@ import type { Stage } from '../lib/types'
 import { Avatar, Badge, Input, Spinner, SyncBadge, Verified, useToast } from './ui'
 import DateFilter, { ANY_DATE, inDateRange, isDateSet, type DateRange } from './DateFilter'
 
+const CONTACTS = ['All', 'Verified', 'Partial', 'No contact'] as const
+type Contact = (typeof CONTACTS)[number]
+// Same rule as the tick: verified = email and phone, partial = only one of them.
+const contactOf = (c: { email?: string | null; phone?: string | null }): Contact => {
+  const n = Number(!!c.email?.trim()) + Number(!!c.phone?.trim())
+  return n === 2 ? 'Verified' : n === 1 ? 'Partial' : 'No contact'
+}
+
 const STAGE_COLORS = ['#6366f1', '#0ea5e9', '#10b981', '#f59e0b', '#ec4899', '#8b5cf6', '#14b8a6', '#f97316']
 interface Props { jobId: string; stages: Stage[]; rows: BoardRow[]; loading: boolean; canWrite: boolean; onOpen: (candidateId: string) => void }
 
@@ -17,6 +25,7 @@ export default function Pipeline({ jobId, stages, rows, loading, canWrite, onOpe
   const [q, setQ] = useState('')
   const [added, setAdded] = useState(ANY_DATE)
   const [tag, setTag] = useState('')
+  const [contact, setContact] = useState<Contact>('All')
   const [sel, setSel] = useState<Set<string>>(new Set())
   const [dragOver, setDragOver] = useState<string | null>(null)
   const move = useRpc<{ p_job_candidate: string; p_stage: string }>('move_stage', { invalidate: [['board'], ['cand-assign'], ['dashboard'], ['job-stats']] })
@@ -24,14 +33,18 @@ export default function Pipeline({ jobId, stages, rows, loading, canWrite, onOpe
   const name = (id: string | null) => stages.find((s) => s.id === id)?.name ?? 'No stage'
 
   // Date added to this job. Older imports have no assigned date, so fall back to when the record arrived.
-  const narrowed = useMemo(() => rows.filter((r) => inDateRange(r.assigned_at ?? r.created_at, added) && (!tag || r.candidates.tags?.includes(tag))), [rows, added, tag])
+  const dated = useMemo(() => rows.filter((r) => inDateRange(r.assigned_at ?? r.created_at, added) && (!tag || r.candidates.tags?.includes(tag))), [rows, added, tag])
+  // Counted before the contact filter, so each button shows what picking it would give.
+  const contactCounts = useMemo(() => { const m = new Map<Contact, number>([['All', dated.length]]); dated.forEach((r) => { const k = contactOf(r.candidates); m.set(k, (m.get(k) ?? 0) + 1) }); return m }, [dated])
+  const narrowed = useMemo(() => (contact === 'All' ? dated : dated.filter((r) => contactOf(r.candidates) === contact)), [dated, contact])
   const counts = useMemo(() => { const m = new Map<string | null, number>(); narrowed.forEach((r) => m.set(r.stage_id, (m.get(r.stage_id) ?? 0) + 1)); return m }, [narrowed])
   // Only tags carried by someone in this job, most common first.
   const tagOptions = useMemo(() => { const m = new Map<string, number>(); rows.forEach((r) => r.candidates.tags?.forEach((x) => m.set(x, (m.get(x) ?? 0) + 1))); return [...m].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])) }, [rows])
-  const filtering = isDateSet(added) || !!tag
+  const filtering = isDateSet(added) || !!tag || contact !== 'All'
   // Selected rows that a filter hides must not be moved, so changing one clears the selection.
   const changeAdded = (v: DateRange) => { setAdded(v); setSel(new Set()) }
   const changeTag = (v: string) => { setTag(v); setSel(new Set()) }
+  const changeContact = (v: Contact) => { setContact(v); setSel(new Set()) }
   const t = q.trim().toLowerCase()
   const match = (r: BoardRow) => !t || [r.candidates.full_name, r.candidates.current_position, r.candidates.current_organization, r.candidates.email].some((x) => x?.toLowerCase().includes(t))
   const visible = useMemo(() => narrowed.filter((r) => match(r) && (stage === 'all' || r.stage_id === stage))
@@ -67,7 +80,7 @@ export default function Pipeline({ jobId, stages, rows, loading, canWrite, onOpe
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="space-y-3 border-b border-slate-200/80 bg-white px-8 py-3">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <div className="relative w-64"><Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" /><Input className="h-9 pl-8" placeholder="Find in this pipeline…" value={q} onChange={(e) => setQ(e.target.value)} /></div>
           <DateFilter value={added} onChange={changeAdded} />
           <select aria-label="Tag" value={tag} onChange={(e) => changeTag(e.target.value)} className={cx('h-8 max-w-56 rounded-lg border py-0 pl-3 pr-7 text-[13px] font-medium', tag ? 'border-brand-300 bg-brand-50 text-brand-700' : 'border-slate-200 bg-white text-slate-600')}>
@@ -75,6 +88,12 @@ export default function Pipeline({ jobId, stages, rows, loading, canWrite, onOpe
             {tag && !tagOptions.some(([x]) => x === tag) && <option value={tag}>Tag: {tag}</option>}
             {tagOptions.map(([x, n]) => <option key={x} value={x}>Tag: {x} ({n})</option>)}
           </select>
+          <div className="flex gap-0.5 rounded-lg bg-slate-100 p-0.5" role="group" aria-label="Contact details">
+            {CONTACTS.map((k) => (
+              <button key={k} onClick={() => changeContact(k)} aria-pressed={contact === k} className={cx('inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-[13px] font-medium transition', contact === k ? 'bg-white text-slate-900 shadow-card' : 'text-slate-500 hover:text-slate-800')}>
+                {k === 'Verified' && <Verified email="x" phone="x" />}{k === 'Partial' && <Verified email="x" />}{k}<span className="text-[11px] text-slate-400">{contactCounts.get(k) ?? 0}</span>
+              </button>))}
+          </div>
           {filtering && <span className="text-[13px] text-slate-500"><b className="font-semibold text-slate-700">{narrowed.length}</b> of {rows.length}</span>}
           <div className="ml-auto flex gap-0.5 rounded-lg bg-slate-100 p-0.5">
             {([['list', List, 'List'], ['board', LayoutGrid, 'Board']] as const).map(([k, Icon, l]) => (
