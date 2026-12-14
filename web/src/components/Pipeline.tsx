@@ -16,6 +16,7 @@ export default function Pipeline({ jobId, stages, rows, loading, canWrite, onOpe
   const [stage, setStage] = useState<string>('all')
   const [q, setQ] = useState('')
   const [added, setAdded] = useState(ANY_DATE)
+  const [tag, setTag] = useState('')
   const [sel, setSel] = useState<Set<string>>(new Set())
   const [dragOver, setDragOver] = useState<string | null>(null)
   const move = useRpc<{ p_job_candidate: string; p_stage: string }>('move_stage', { invalidate: [['board'], ['cand-assign'], ['dashboard'], ['job-stats']] })
@@ -23,14 +24,18 @@ export default function Pipeline({ jobId, stages, rows, loading, canWrite, onOpe
   const name = (id: string | null) => stages.find((s) => s.id === id)?.name ?? 'No stage'
 
   // Date added to this job. Older imports have no assigned date, so fall back to when the record arrived.
-  const dated = useMemo(() => rows.filter((r) => inDateRange(r.assigned_at ?? r.created_at, added)), [rows, added])
-  const counts = useMemo(() => { const m = new Map<string | null, number>(); dated.forEach((r) => m.set(r.stage_id, (m.get(r.stage_id) ?? 0) + 1)); return m }, [dated])
-  // Selected rows that the filter hides must not be moved, so a date change clears the selection.
+  const narrowed = useMemo(() => rows.filter((r) => inDateRange(r.assigned_at ?? r.created_at, added) && (!tag || r.candidates.tags?.includes(tag))), [rows, added, tag])
+  const counts = useMemo(() => { const m = new Map<string | null, number>(); narrowed.forEach((r) => m.set(r.stage_id, (m.get(r.stage_id) ?? 0) + 1)); return m }, [narrowed])
+  // Only tags carried by someone in this job, most common first.
+  const tagOptions = useMemo(() => { const m = new Map<string, number>(); rows.forEach((r) => r.candidates.tags?.forEach((x) => m.set(x, (m.get(x) ?? 0) + 1))); return [...m].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])) }, [rows])
+  const filtering = isDateSet(added) || !!tag
+  // Selected rows that a filter hides must not be moved, so changing one clears the selection.
   const changeAdded = (v: DateRange) => { setAdded(v); setSel(new Set()) }
+  const changeTag = (v: string) => { setTag(v); setSel(new Set()) }
   const t = q.trim().toLowerCase()
   const match = (r: BoardRow) => !t || [r.candidates.full_name, r.candidates.current_position, r.candidates.current_organization, r.candidates.email].some((x) => x?.toLowerCase().includes(t))
-  const visible = useMemo(() => dated.filter((r) => match(r) && (stage === 'all' || r.stage_id === stage))
-    .sort((a, b) => (order.get(a.stage_id ?? '') ?? -1) - (order.get(b.stage_id ?? '') ?? -1) || +new Date(b.stage_updated_at ?? 0) - +new Date(a.stage_updated_at ?? 0)), [dated, stage, t, order]) // eslint-disable-line react-hooks/exhaustive-deps
+  const visible = useMemo(() => narrowed.filter((r) => match(r) && (stage === 'all' || r.stage_id === stage))
+    .sort((a, b) => (order.get(a.stage_id ?? '') ?? -1) - (order.get(b.stage_id ?? '') ?? -1) || +new Date(b.stage_updated_at ?? 0) - +new Date(a.stage_updated_at ?? 0)), [narrowed, stage, t, order]) // eslint-disable-line react-hooks/exhaustive-deps
 
   function moveTo(ids: string[], stageId: string) {
     const todo = rows.filter((r) => ids.includes(r.id) && r.stage_id !== stageId)
@@ -57,7 +62,7 @@ export default function Pipeline({ jobId, stages, rows, loading, canWrite, onOpe
   }
 
   if (loading) return <Spinner />
-  const chips: { id: string; label: string; n: number }[] = [{ id: 'all', label: 'All', n: dated.length }, ...(counts.get(null) ? [{ id: '', label: 'No stage', n: counts.get(null)! }] : []), ...stages.map((s) => ({ id: s.id, label: s.name, n: counts.get(s.id) ?? 0 }))]
+  const chips: { id: string; label: string; n: number }[] = [{ id: 'all', label: 'All', n: narrowed.length }, ...(counts.get(null) ? [{ id: '', label: 'No stage', n: counts.get(null)! }] : []), ...stages.map((s) => ({ id: s.id, label: s.name, n: counts.get(s.id) ?? 0 }))]
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -65,7 +70,12 @@ export default function Pipeline({ jobId, stages, rows, loading, canWrite, onOpe
         <div className="flex items-center gap-2">
           <div className="relative w-64"><Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" /><Input className="h-9 pl-8" placeholder="Find in this pipeline…" value={q} onChange={(e) => setQ(e.target.value)} /></div>
           <DateFilter value={added} onChange={changeAdded} />
-          {isDateSet(added) && <span className="text-[13px] text-slate-500"><b className="font-semibold text-slate-700">{dated.length}</b> of {rows.length}</span>}
+          <select aria-label="Tag" value={tag} onChange={(e) => changeTag(e.target.value)} className={cx('h-8 max-w-56 rounded-lg border py-0 pl-3 pr-7 text-[13px] font-medium', tag ? 'border-brand-300 bg-brand-50 text-brand-700' : 'border-slate-200 bg-white text-slate-600')}>
+            <option value="">Tag: any</option>
+            {tag && !tagOptions.some(([x]) => x === tag) && <option value={tag}>Tag: {tag}</option>}
+            {tagOptions.map(([x, n]) => <option key={x} value={x}>Tag: {x} ({n})</option>)}
+          </select>
+          {filtering && <span className="text-[13px] text-slate-500"><b className="font-semibold text-slate-700">{narrowed.length}</b> of {rows.length}</span>}
           <div className="ml-auto flex gap-0.5 rounded-lg bg-slate-100 p-0.5">
             {([['list', List, 'List'], ['board', LayoutGrid, 'Board']] as const).map(([k, Icon, l]) => (
               <button key={k} onClick={() => setView(k)} className={cx('inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition', view === k ? 'bg-white text-slate-900 shadow-card' : 'text-slate-500')}><Icon className="h-3.5 w-3.5" />{l}</button>))}
@@ -93,7 +103,7 @@ export default function Pipeline({ jobId, stages, rows, loading, canWrite, onOpe
 
       {view === 'list' ? (
         <div className="min-h-0 flex-1 overflow-auto scroll-thin bg-slate-50 p-8">
-          {visible.length === 0 ? <div className="py-12 text-center text-sm text-slate-500">{t ? 'No one matches your search.' : isDateSet(added) ? 'No one was added in this date range.' : 'No candidates in this stage.'}</div> : (
+          {visible.length === 0 ? <div className="py-12 text-center text-sm text-slate-500">{t ? 'No one matches your search.' : filtering ? 'No one matches these filters.' : 'No candidates in this stage.'}</div> : (
             <div className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200/80 bg-white shadow-card">
               {visible.map((r) => (
                 <div key={r.id} onClick={() => onOpen(r.candidate_id)} className={cx('group flex cursor-pointer items-center gap-4 px-5 py-3 transition hover:bg-brand-50/40', sel.has(r.id) && 'bg-brand-50/60')}>
@@ -115,7 +125,7 @@ export default function Pipeline({ jobId, stages, rows, loading, canWrite, onOpe
       ) : (
         <div className="flex min-h-0 flex-1 gap-4 overflow-x-auto overflow-y-hidden scroll-thin bg-slate-50 p-6">
           {[...(counts.get(null) ? [{ id: null as string | null, name: 'No stage' }] : []), ...stages.map((s) => ({ id: s.id as string | null, name: s.name }))].map((col) => {
-            const cr = dated.filter((r) => r.stage_id === col.id && match(r))
+            const cr = narrowed.filter((r) => r.stage_id === col.id && match(r))
             return (
               <div key={col.id ?? 'none'} onDragOver={(e) => { if (canWrite && col.id) { e.preventDefault(); setDragOver(col.id) } }} onDragLeave={() => setDragOver(null)}
                 onDrop={(e) => { e.preventDefault(); setDragOver(null); const id = e.dataTransfer.getData('text/jc'); if (id && col.id) moveTo([id], col.id) }}
