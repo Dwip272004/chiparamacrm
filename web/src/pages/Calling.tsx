@@ -2,10 +2,10 @@ import { useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { Lock, Phone, Play, Search, Trash2 } from 'lucide-react'
-import { useCallList, useMembers, useRpc } from '../lib/api'
+import { useCallList, useJobs, useMembers, useRpc } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { callBucket, claimOf, fmtDateTime, sortForCalling, statusMeta, type CallRow } from '../lib/calling'
-import { cx } from '../lib/util'
+import { cx, isOpenStatus, isPendingStatus } from '../lib/util'
 import HotStar from '../components/HotStar'
 import { Avatar, Badge, Button, Card, Empty, Input, Modal, PageHeader, Segmented, Select, Spinner, useToast } from '../components/ui'
 
@@ -29,7 +29,18 @@ export default function Calling() {
   const workable = (r: CallRow) => isAdmin || claim(r) !== 'taken'
   const callersInList = useMemo(() => [...new Set(rows.map((r) => r.call_assigned_to).filter((x): x is string => !!x))], [rows])
 
-  const jobs = useMemo(() => { const m = new Map<string, NonNullable<ReturnType<typeof jobOf>>>(); rows.forEach((r) => { const j = jobOf(r); if (j) m.set(j.id, j) }); return [...m.values()] }, [rows])
+  // Same jobs, grouping and order as the Jobs page. Closed jobs are listed only while they still have people to call.
+  const allJobs = useJobs().data
+  const jobGroups = useMemo(() => {
+    const n = new Map<string, number>(); rows.forEach((r) => n.set(r.job_candidates.job_id, (n.get(r.job_candidates.job_id) ?? 0) + 1))
+    const sorted = [...(allJobs ?? [])].sort((a, b) => +new Date(b.rc_updated_at ?? b.created_at) - +new Date(a.rc_updated_at ?? a.created_at))
+      .map((j) => ({ id: j.id, status: j.status, n: n.get(j.id) ?? 0, label: [j.job_code, j.name, j.company_name].filter(Boolean).join(' · ') }))
+    return [
+      { label: 'Open', jobs: sorted.filter((j) => isOpenStatus(j.status)) },
+      { label: 'Pending review', jobs: sorted.filter((j) => isPendingStatus(j.status)) },
+      { label: 'Closed', jobs: sorted.filter((j) => !isOpenStatus(j.status) && !isPendingStatus(j.status) && j.n > 0) },
+    ].filter((g) => g.jobs.length)
+  }, [allJobs, rows])
   const lots = useMemo(() => {
     const m = new Map<string, { id: string; tag: string; code: string; n: number; todo: number }>()
     rows.forEach((r) => {
@@ -93,7 +104,7 @@ export default function Calling() {
       <Card className="mb-4 p-3">
         <div className="flex flex-wrap items-center gap-2">
           <Segmented value={view} onChange={setView} options={opts} />
-          <Select className="!h-9 !w-56" value={job} onChange={(e) => { setJob(e.target.value); setLot('') }}><option value="">All jobs</option>{jobs.map((j) => <option key={j.id} value={j.id}>{j.job_code} {j.name}</option>)}</Select>
+          <Select className="!h-9 !w-72" value={job} onChange={(e) => { setJob(e.target.value); setLot('') }}><option value="">All jobs</option>{jobGroups.map((g) => <optgroup key={g.label} label={`${g.label} jobs (${g.jobs.length})`}>{g.jobs.map((j) => <option key={j.id} value={j.id}>{j.label} ({j.n.toLocaleString()})</option>)}</optgroup>)}</Select>
           <Select className="!h-9 !w-56" value={lot} onChange={(e) => setLot(e.target.value)}><option value="">All lots</option>{lots.map((l) => <option key={l.id} value={l.id}>{job ? l.tag : `${l.code} · ${l.tag}`} ({l.n})</option>)}</Select>
           {isAdmin && <Select className="!h-9 !w-44" value={caller} onChange={(e) => setCaller(e.target.value)}><option value="">All callers</option>{callersInList.map((id) => <option key={id} value={id}>{name(id)}</option>)}</Select>}
           <div className="relative ml-auto w-64"><Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" /><Input className="pl-9" placeholder="Search name, phone, company, lot…" value={q} onChange={(e) => setQ(e.target.value)} /></div>
