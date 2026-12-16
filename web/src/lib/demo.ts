@@ -215,6 +215,8 @@ const rpcs: Record<string, (a: any) => any> = {
   assign_job_calling: () => ({ assigned: 7, per_caller: [] }),
   submit_jd: () => jobs[0].id,
   review_job: () => null,
+  log_call: (a) => { const o = outreach.find((x) => x.job_candidate_id === a.p_id)!; Object.assign(o, { call_status: a.p_status, callback_at: a.p_callback_at, call_attempts: o.call_attempts + 1, last_called_at: new Date().toISOString(), call_notes: a.p_note ?? o.call_notes, call_assigned_to: o.call_assigned_to ?? ME }); return o },
+  release_call: (a) => { const o = outreach.find((x) => x.job_candidate_id === a.p_id); if (o) o.call_assigned_to = null; return !!o },
   claim_call: (a) => { const o = outreach.find((x) => x.job_candidate_id === a.p_id); if (!o) return { status: 'taken', by: '?' }; if (team[0].role === 'admin') return { status: 'admin' }; if (!o.call_assigned_to) { o.call_assigned_to = ME; return { status: 'claimed' } } return o.call_assigned_to === ME ? { status: 'mine' } : { status: 'taken', by: team.find((m) => m.user_id === o.call_assigned_to)?.full_name } },
   set_job_priority: (a) => { const j = jobs.find((x) => x.id === a.p_id); if (j) j.priority = a.p_priority; return null },
   move_stage: (a) => { const jc = jobCands.find((x) => x.id === a.p_job_candidate); const st = stages.find((s) => s.id === a.p_stage); if (jc && st) { jc.stage_id = st.id; jc.stage_name = st.name; jc.stage_updated_at = new Date().toISOString() } return null },

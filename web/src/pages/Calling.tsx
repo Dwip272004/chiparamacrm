@@ -4,7 +4,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { Lock, Phone, Play, Search, Trash2 } from 'lucide-react'
 import { useCallList, useJobs, useMembers, useRpc } from '../lib/api'
 import { useAuth } from '../lib/auth'
-import { callBucket, claimOf, fmtDateTime, sortForCalling, statusMeta, type CallRow } from '../lib/calling'
+import { callBucket, claimOf, fmtDateTime, isWaiting, sortForCalling, statusMeta, type CallRow } from '../lib/calling'
 import { cx, isOpenStatus, isPendingStatus } from '../lib/util'
 import HotStar from '../components/HotStar'
 import { Avatar, Badge, Button, Card, Empty, Input, Modal, PageHeader, Segmented, Select, Spinner, useToast } from '../components/ui'
@@ -76,7 +76,7 @@ export default function Calling() {
     return `${c.full_name} ${c.phone ?? ''} ${c.current_organization ?? ''} ${r.candidate_batches?.tag ?? ''}`.toLowerCase().includes(q.toLowerCase())
   }
   const visible = useMemo(() => rows.filter((r) => match(r, view)).sort(sortForCalling), [rows, view, job, lot, caller, q, me]) // eslint-disable-line react-hooks/exhaustive-deps
-  const first = useMemo(() => rows.filter((r) => match(r, 'queue')).sort(sortForCalling)[0], [rows, job, lot, caller, q, me]) // eslint-disable-line react-hooks/exhaustive-deps
+  const first = useMemo(() => rows.filter((r) => match(r, 'queue') && !isWaiting(r)).sort(sortForCalling)[0], [rows, job, lot, caller, q, me]) // eslint-disable-line react-hooks/exhaustive-deps
   const qs = [job && `job=${job}`, lot && `lot=${lot}`].filter(Boolean).join('&')
   const open = (r: CallRow) => {
     if (!workable(r)) { toast(`${name(r.call_assigned_to)} already has this candidate`, 'err'); return }
@@ -93,7 +93,7 @@ export default function Calling() {
 
   return (
     <div className="mx-auto max-w-[1500px] px-8 py-7">
-      <PageHeader title="Calling list" subtitle={isAdmin ? 'Everyone’s candidates in one pool. Callers claim a candidate by opening them.' : 'Open a candidate to claim them. Once you do, nobody else can call that person.'}
+      <PageHeader title="Calling list" subtitle={isAdmin ? 'Everyone’s candidates in one pool. Callers claim a candidate by opening them.' : 'Open a candidate to claim them. If you don’t call them within 24 hours, they go back to the pool.'}
         actions={first && <Button size="lg" onClick={() => open(first)}><Play className="h-4 w-4" />Start calling</Button>} />
 
       <div className="mb-5 grid grid-cols-2 gap-3 md:grid-cols-5">
@@ -127,7 +127,7 @@ export default function Calling() {
                   <td className="max-w-[200px] pr-4 text-xs"><span className="font-mono text-slate-500">{j?.job_code}</span> <span className="text-slate-700">{j?.name}</span></td>
                   <td className="pr-4">{r.candidate_batches ? <Badge>{r.candidate_batches.tag}</Badge> : <span className="text-slate-300">—</span>}</td>
                   <td className="pr-4 text-xs text-slate-600">{r.job_candidates.stage_name ?? '—'}</td>
-                  <td className="pr-4"><CallBadge status={r.call_status} /></td>
+                  <td className="pr-4"><CallBadge status={r.call_status} />{r.call_status === 'call_back_later' && r.callback_at && <div className="mt-1 whitespace-nowrap text-[11px] text-sky-700">{fmtDateTime(r.callback_at)}</div>}</td>
                   <td className="pr-4 tabular-nums text-slate-600">{r.call_attempts}</td>
                   <td className="whitespace-nowrap pr-4 text-xs text-slate-500">{r.last_called_at ? fmtDateTime(r.last_called_at) : '—'}</td>
                   <td className="pr-4 text-xs">{cl === 'free' ? <Badge tone="green">Available</Badge> : cl === 'mine' ? <Badge tone="brand">You</Badge> : <span className="font-medium text-slate-700">{name(r.call_assigned_to)}</span>}</td>

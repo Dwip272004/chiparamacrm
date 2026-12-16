@@ -5,15 +5,22 @@ import { ArrowLeft, ArrowRight, Copy, ExternalLink, Lock, Mail, MapPin, Phone, P
 import { useCallList, useMembers, useOutreachActivity } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { supabase, unwrap } from '../lib/supabase'
-import { CALL_OUTCOMES, CHANNELS, callBucket, claimOf, fmtDateTime, sortForCalling, statusMeta, type CallRow } from '../lib/calling'
+import { CALL_OUTCOMES, CHANNELS, callBucket, claimOf, fmtDateTime, isWaiting, sortForCalling, statusMeta, type CallRow } from '../lib/calling'
 import { cx } from '../lib/util'
 import HotStar from '../components/HotStar'
-import { Avatar, Badge, Button, Card, Empty, Spinner, Textarea, useToast } from '../components/ui'
+import { Avatar, Badge, Button, Card, Empty, Spinner, Textarea, Input, useToast } from '../components/ui'
 import { RichText } from '../components/Rich'
 import { CallBadge } from './Calling'
 
 const href = (u: string) => (u.startsWith('http') ? u : `https://${u}`)
 const TONE: Record<string, string> = { green: 'border-emerald-300 bg-emerald-50 text-emerald-800', amber: 'border-amber-300 bg-amber-50 text-amber-800', blue: 'border-sky-300 bg-sky-50 text-sky-800', red: 'border-red-300 bg-red-50 text-red-800', slate: 'border-slate-300 bg-slate-100 text-slate-700', brand: 'border-brand-300 bg-brand-50 text-brand-800' }
+
+// value for <input type="datetime-local">, in the caller's own time zone
+const localInput = (d: Date) => new Date(+d - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16)
+function callbackPresets(): [string, Date][] {
+  const at = (days: number) => { const d = new Date(); d.setDate(d.getDate() + days); d.setHours(10, 0, 0, 0); return d }
+  return [['In 2 hours', new Date(Date.now() + 2 * 3_600_000)], ['Tomorrow 10am', at(1)], ['In a week', at(7)]]
+}
 
 function Copyable({ text, label }: { text: string; label: string }) {
   const toast = useToast()
@@ -34,7 +41,7 @@ export default function CallProfile() {
   useEffect(() => {
     if (!rows || snap.current) return
     snap.current = true
-    setQueue(rows.filter((r) => callBucket(r) !== 'done' && available(r) && (!job || r.job_candidates.job_id === job) && (!lot || r.batch_id === lot)).sort(sortForCalling).map((r) => r.job_candidate_id))
+    setQueue(rows.filter((r) => callBucket(r) !== 'done' && !isWaiting(r) && available(r) && (!job || r.job_candidates.job_id === job) && (!lot || r.batch_id === lot)).sort(sortForCalling).map((r) => r.job_candidate_id))
   }, [rows, job, lot])
 
   const row = rows?.find((r) => r.job_candidate_id === id)
@@ -57,17 +64,25 @@ function Profile({ row, pos, total, upNext, nextId, prevId, onGo, onSaved }: { r
   const c = row.job_candidates.candidates; const job = row.job_candidates.jobs
   const [status, setStatus] = useState(row.call_status === 'not_called' ? '' : row.call_status); const [note, setNote] = useState(''); const [error, setError] = useState('')
   const [finished, setFinished] = useState(false)
-  const { isAdmin, member } = useAuth(); const members = useMembers(); const me = member?.user_id
+  const [callback, setCallback] = useState(row.callback_at && isWaiting(row) ? localInput(new Date(row.callback_at)) : '')
+  const { isAdmin, member } = useAuth(); const members = useMembers(); const me = member?.user_id; const navigate = useNavigate()
   const [claimed, setClaimed] = useState<{ status: string; by?: string } | null>(null)
-  const takenByOther = !isAdmin && row.call_assigned_to && row.call_assigned_to !== me
+  const takenByOther = !isAdmin && claimOf(row, me) === 'taken'
   const ownerName = (id: string | null) => members.data?.find((m) => m.user_id === id)?.full_name ?? 'a teammate'
   const noteRef = useRef<HTMLTextAreaElement>(null); const qc = useQueryClient(); const toast = useToast()
   const activity = useOutreachActivity(row.job_candidate_id)
-  const log = useMutation({ mutationFn: (a: { status: string; note: string }) => unwrap(supabase.rpc('log_call', { p_id: row.job_candidate_id, p_status: a.status, p_note: a.note || null })) })
+  const log = useMutation({ mutationFn: (a: { status: string; note: string; callback: string | null }) => unwrap(supabase.rpc('log_call', { p_id: row.job_candidate_id, p_status: a.status, p_note: a.note || null, p_callback_at: a.callback })) })
+  // hand back someone you opened but did not call, so a colleague can take them
+  const holding = !isAdmin && row.call_status === 'not_called' && row.call_assigned_to === me
+  const release = async (then: () => void) => {
+    then()   // leave first: staying on the page would claim them again
+    try { await unwrap(supabase.rpc('release_call', { p_id: row.job_candidate_id })) } catch (e) { toast((e as Error).message, 'err') }
+    void qc.invalidateQueries({ queryKey: ['call-list'] })
+  }
 
   // opening a free candidate claims them for you; if someone got there first you'll see who
   useEffect(() => {
-    if (isAdmin || !me || row.call_assigned_to === me || row.call_assigned_to) return
+    if (isAdmin || !me || claimOf(row, me) !== 'free') return
     let live = true
     void unwrap<{ status: string; by?: string }>(supabase.rpc('claim_call', { p_id: row.job_candidate_id })).then((r) => { if (!live) return; setClaimed(r); void qc.invalidateQueries({ queryKey: ['call-list'] }) }).catch((e: Error) => { if (live) toast(e.message, 'err') })
     return () => { live = false }
@@ -76,23 +91,25 @@ function Profile({ row, pos, total, upNext, nextId, prevId, onGo, onSaved }: { r
   const save = useCallback(async (andNext: boolean) => {
     if (log.isPending) return
     if (!status) { setError('Pick the call outcome first.'); return }
+    const later = status === 'call_back_later'
+    if (later && !(callback && +new Date(callback) > Date.now())) { setError('Pick a callback time in the future.'); return }
     setError('')
     try {
-      await log.mutateAsync({ status, note })
+      await log.mutateAsync({ status, note, callback: later ? new Date(callback).toISOString() : null })
       await qc.invalidateQueries({ queryKey: ['call-list'] }); void qc.invalidateQueries({ queryKey: ['outreach-activity'] }); void qc.invalidateQueries({ queryKey: ['dashboard'] })
       onSaved(row.job_candidate_id); setNote(''); toast('Call saved')
       if (andNext) { if (nextId) onGo(nextId); else setFinished(true) }
     } catch (e) { setError((e as Error).message) }
-  }, [log, status, note, qc, onSaved, row.job_candidate_id, toast, nextId, onGo])
+  }, [log, status, note, callback, qc, onSaved, row.job_candidate_id, toast, nextId, onGo])
 
   // Keyboard: 1-8 pick an outcome, Ctrl/Cmd+Enter = save & next
   useEffect(() => {
     const h = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); void save(true); return }
       const t = (e.target as HTMLElement).tagName
-      if (t === 'TEXTAREA' || t === 'INPUT' || t === 'SELECT') return
+      if (t === 'TEXTAREA' || t === 'INPUT' || t === 'SELECT' || e.ctrlKey || e.metaKey || e.altKey) return
       const n = Number(e.key)
-      if (n >= 1 && n <= CALL_OUTCOMES.length) { setStatus(CALL_OUTCOMES[n - 1].key); noteRef.current?.focus() }
+      if (n >= 1 && n <= CALL_OUTCOMES.length) { e.preventDefault(); setStatus(CALL_OUTCOMES[n - 1].key); noteRef.current?.focus() }
     }
     window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h)
   }, [save])
@@ -115,7 +132,7 @@ function Profile({ row, pos, total, upNext, nextId, prevId, onGo, onSaved }: { r
         <Link to="/calling" className="inline-flex items-center gap-1 text-sm font-medium text-slate-500 hover:text-slate-800"><ArrowLeft className="h-4 w-4" />Calling list</Link>
         <div className="flex items-center gap-2"><span className="text-sm text-slate-500">{pos >= 0 ? `Candidate ${pos + 1} of ${total}` : 'Outside current queue'}</span>
           <Button size="sm" variant="secondary" disabled={!prevId} onClick={() => prevId && onGo(prevId)}><ArrowLeft className="h-3.5 w-3.5" />Previous</Button>
-          <Button size="sm" variant="secondary" disabled={!nextId} onClick={() => nextId && onGo(nextId)}>Skip<ArrowRight className="h-3.5 w-3.5" /></Button></div>
+          <Button size="sm" variant="secondary" disabled={!nextId} onClick={() => { if (!nextId) return; if (holding) void release(() => onGo(nextId)); else onGo(nextId) }}>Skip<ArrowRight className="h-3.5 w-3.5" /></Button></div>
       </div>
 
       <div className="grid gap-5 lg:grid-cols-[1fr_380px]">
@@ -133,6 +150,7 @@ function Profile({ row, pos, total, upNext, nextId, prevId, onGo, onSaved }: { r
             </div>
             <div className="space-y-1.5 text-right text-xs text-slate-500">
               <div className="flex justify-end gap-1.5">{row.job_candidates.stage_name && <Badge tone="brand">{row.job_candidates.stage_name}</Badge>}<CallBadge status={row.call_status} /></div>
+              {row.call_status === 'call_back_later' && row.callback_at && <div className="font-medium text-sky-700">Call back: {fmtDateTime(row.callback_at)}</div>}
               <div>Attempts: <b className="text-slate-800">{row.call_attempts}</b></div><div>Last called: {row.last_called_at ? fmtDateTime(row.last_called_at) : 'never'}</div>
             </div>
           </Card>
@@ -179,7 +197,7 @@ function Profile({ row, pos, total, upNext, nextId, prevId, onGo, onSaved }: { r
               <ul className="space-y-3">
                 {activity.data.map((a) => (
                   <li key={a.id} className="border-l-2 border-slate-200 pl-4">
-                    <div className="text-sm text-slate-800">{a.channel === 'interview' ? (a.to_status ? `Interview set for ${fmtDateTime(a.to_status)}` : 'Interview time cleared') : a.channel === 'assignment' ? (a.from_status ? 'Reassigned' : `Picked up by ${a.actor_name ?? 'a caller'}`) : <><span className="text-xs capitalize text-slate-400">{a.channel === 'call' ? 'Call' : a.channel}: </span><Badge tone={statusMeta(a.channel === 'call' ? 'call' : 'msg', a.to_status)?.tone ?? 'slate'}>{statusMeta(a.channel === 'call' ? 'call' : 'msg', a.to_status)?.label ?? a.to_status}</Badge></>}</div>
+                    <div className="text-sm text-slate-800">{a.channel === 'interview' ? (a.to_status ? `Interview set for ${fmtDateTime(a.to_status)}` : 'Interview time cleared') : a.channel === 'assignment' ? (!a.to_status ? 'Released' : a.from_status ? 'Reassigned' : `Picked up by ${a.actor_name ?? 'a caller'}`) : <><span className="text-xs capitalize text-slate-400">{a.channel === 'call' ? 'Call' : a.channel}: </span><Badge tone={statusMeta(a.channel === 'call' ? 'call' : 'msg', a.to_status)?.tone ?? 'slate'}>{statusMeta(a.channel === 'call' ? 'call' : 'msg', a.to_status)?.label ?? a.to_status}</Badge></>}</div>
                     {a.note && <div className="mt-1 whitespace-pre-wrap rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-700">{a.note}</div>}
                     <div className="mt-1 text-xs text-slate-400">{a.actor_name ?? 'System'} · {fmtDateTime(a.created_at)}</div>
                   </li>))}
@@ -196,11 +214,18 @@ function Profile({ row, pos, total, upNext, nextId, prevId, onGo, onSaved }: { r
                   className={cx('flex items-center gap-2 rounded-lg border px-3 py-2 text-left text-[13px] font-medium transition', status === s.key ? cx(TONE[s.tone], 'ring-2 ring-brand-500/30') : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300')}>
                   <kbd>{i + 1}</kbd><span className="leading-tight">{s.label}</span></button>))}
             </div>
+            {status === 'call_back_later' && (
+              <div className="mt-4">
+                <label htmlFor="callback-at" className="block text-xs font-medium text-slate-700">Call back when? <span className="font-normal text-slate-400">your local time</span></label>
+                <Input id="callback-at" type="datetime-local" className="mt-1.5" value={callback} min={localInput(new Date())} onChange={(e) => setCallback(e.target.value)} />
+                <div className="mt-1.5 flex gap-1.5">{callbackPresets().map(([l, d]) => <Button key={l} size="sm" variant="secondary" onClick={() => setCallback(localInput(d))}>{l}</Button>)}</div>
+              </div>)}
             <label className="mt-4 block text-xs font-medium text-slate-700">Notes</label>
             <Textarea ref={noteRef} rows={6} className="mt-1.5" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Current CTC, expected CTC, notice period, location preference, availability…" />
             {error && <div className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>}
             <Button size="lg" className="mt-4 w-full" loading={log.isPending} onClick={() => void save(true)}>{nextId ? <>Save &amp; next candidate<ArrowRight className="h-4 w-4" /></> : 'Save & finish'}</Button>
             <Button variant="ghost" className="mt-2 w-full" disabled={log.isPending} onClick={() => void save(false)}>Save and stay</Button>
+            {holding && <Button variant="ghost" className="mt-1 w-full" onClick={() => void release(() => (nextId ? onGo(nextId) : navigate('/calling')))}>Release without calling</Button>}
             <p className="mt-3 text-[11px] leading-relaxed text-slate-400">Shortcuts: 1–8 pick an outcome · Ctrl/⌘ + Enter saves &amp; moves on. The time of the call is recorded automatically.</p>
           </Card>
           {upNext.length > 0 && (

@@ -36,7 +36,7 @@ export interface CallJob {
 export interface CallRow {
   job_candidate_id: string; batch_id: string | null
   rcs_status: string; email_status: string; linkedin_status: string; call_status: string
-  call_assigned_to: string | null; call_attempts: number; last_called_at: string | null; call_notes: string | null; interview_at: string | null; created_at: string; updated_at: string
+  call_assigned_to: string | null; call_attempts: number; last_called_at: string | null; call_notes: string | null; interview_at: string | null; callback_at?: string | null; claimed_at?: string | null; created_at: string; updated_at: string
   job_candidates: { id: string; job_id: string; candidate_id: string; stage_name: string | null; candidates: Candidate & { phone_2?: string | null; phone_3?: string | null; alt_email?: string | null; recruiter_profile_url?: string | null; open_to_work?: boolean | null }; jobs: CallJob | null }
   candidate_batches: { id: string; tag: string } | null
 }
@@ -51,16 +51,35 @@ export function callBucket(r: Pick<CallRow, 'call_status'>): Bucket {
   if (['no_answer', 'voicemail', 'busy'].includes(s)) return 'retry'
   return 'done'
 }
-const ORDER: Record<Bucket, number> = { callback: 0, new: 1, retry: 2, done: 3 }
+// A retry comes round again after RETRY_HOURS, ahead of new people, for the first MAX_EARLY_RETRIES attempts.
+export const RETRY_HOURS = 4, MAX_EARLY_RETRIES = 4
+// A claim on somebody who was never called lapses after CLAIM_HOURS (same rule as crm.claim_call).
+export const CLAIM_HOURS = 24
+const HOUR = 3_600_000
+type Queued = Pick<CallRow, 'call_status' | 'callback_at' | 'last_called_at' | 'call_attempts'>
+/** A callback booked for later: stays off the queue until its time. */
+export const isWaiting = (r: Queued) => r.call_status === 'call_back_later' && !!r.callback_at && +new Date(r.callback_at) > Date.now()
+function rank(r: Queued) {
+  const b = callBucket(r)
+  if (b === 'done') return 5
+  if (b === 'callback') return isWaiting(r) ? 4 : 0
+  if (b === 'new') return 2
+  return r.call_attempts < MAX_EARLY_RETRIES && Date.now() - (r.last_called_at ? +new Date(r.last_called_at) : 0) >= RETRY_HOURS * HOUR ? 1 : 3
+}
 export function sortForCalling(a: CallRow, b: CallRow) {
   const noPhone = (r: CallRow) => (r.job_candidates.candidates.phone ? 0 : 1)
-  const d = noPhone(a) - noPhone(b) || ORDER[callBucket(a)] - ORDER[callBucket(b)]
+  const d = noPhone(a) - noPhone(b) || rank(a) - rank(b)
   if (d) return d
-  return (a.last_called_at ? +new Date(a.last_called_at) : 0) - (b.last_called_at ? +new Date(b.last_called_at) : 0)
+  const at = (r: CallRow) => { const t = r.call_status === 'call_back_later' ? r.callback_at : r.last_called_at; return t ? +new Date(t) : 0 }
+  return at(a) - at(b)
 }
 // Shared pool: anyone can open a free candidate; the first caller to open one claims it.
 export type Claim = 'free' | 'mine' | 'taken'
-export const claimOf = (r: Pick<CallRow, 'call_assigned_to'>, me?: string): Claim => (!r.call_assigned_to ? 'free' : r.call_assigned_to === me ? 'mine' : 'taken')
+export function claimOf(r: Pick<CallRow, 'call_assigned_to' | 'call_status' | 'claimed_at' | 'updated_at'>, me?: string): Claim {
+  if (!r.call_assigned_to) return 'free'
+  if (r.call_assigned_to === me) return 'mine'
+  return r.call_status === 'not_called' && Date.now() - +new Date(r.claimed_at ?? r.updated_at) > CLAIM_HOURS * HOUR ? 'free' : 'taken'
+}
 export const fmtDateTime = (d?: string | null) => (d ? new Date(d).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '—')
 
 /* ---------- CSV / pasted-table parsing for lot uploads ---------- */
