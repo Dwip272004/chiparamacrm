@@ -126,7 +126,7 @@ export default function Shell() {
         </aside>
 
         <div className="flex min-w-0 flex-1 flex-col">
-          <header className="flex h-14 shrink-0 items-center gap-3 border-b border-slate-200/80 bg-white/80 px-6 backdrop-blur">
+          <header className="relative z-30 flex h-14shrink-0 items-center gap-3 border-b border-slate-200/80 bg-white/80 px-6 backdrop-blur">
             <button onClick={() => setPalette(true)} className="flex h-9 w-full max-w-md items-center gap-2.5 rounded-lg border border-slate-200 bg-slate-50 px-3 text-left text-sm text-slate-400 transition hover:border-slate-300 hover:bg-white">
               <Search className="h-4 w-4" /><span className="flex-1">Search candidates, jobs, commands…</span><span className="flex gap-0.5"><kbd>⌘</kbd><kbd>K</kbd></span>
             </button>
