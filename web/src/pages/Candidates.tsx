@@ -7,6 +7,7 @@ import { ago, cx, place, useDebounced } from '../lib/util'
 import { Avatar, Badge, Button, Card, Empty, Input, PageHeader, Spinner, SyncBadge, Verified } from '../components/ui'
 import { useShell } from '../components/Shell'
 import { PickJobModal } from '../components/AssignModal'
+import CallButton from '../components/CallButton'
 import ImportCandidates from '../components/ImportCandidates'
 import HotStar from '../components/HotStar'
 import LocationFilter from '../components/LocationFilter'
@@ -23,7 +24,7 @@ export default function Candidates() {
   useEffect(() => { setQ(sp.get('q') ?? ''); setSkill(sp.get('skill') ?? ''); setStage(sp.get('stage') ?? ''); setLocExact(sp.get('place') ?? sp.get('city') ?? ''); setSkillExact(sp.get('skillx') ?? ''); setTag(sp.get('tag') ?? '') }, [sp])
   const [contact, setContact] = useState(''); const [hasEmail, setHasEmail] = useState(''); const [hasPhone, setHasPhone] = useState(''); const [hasSkills, setHasSkills] = useState(''); const [hasResume, setHasResume] = useState(''); const [hasLinkedin, setHasLinkedin] = useState('')
   const [page, setPage] = useState(0); const [sel, setSel] = useState<Set<string>>(new Set()); const [cursor, setCursor] = useState(-1)
-  const [pick, setPick] = useState(false); const [imp, setImp] = useState(false); const [more, setMore] = useState(false)
+  const [pick, setPick] = useState<null | 'add' | 'call'>(null); const [imp, setImp] = useState(false); const [more, setMore] = useState(false)
   const dq = useDebounced(q, 250), ds = useDebounced(skill, 300)
   useEffect(() => { setPage(0); setCursor(-1) }, [dq, ds, contact, hasEmail, hasPhone, hasSkills, hasResume, hasLinkedin, stage, locExact, skillExact, tag])
   const res = useCandidateSearch({ q: dq, skill: ds, contact, hasEmail, hasPhone, hasSkills, hasResume, hasLinkedin, stage, place: locExact, skillExact, tag, limit: PAGE, offset: page * PAGE })
@@ -115,7 +116,7 @@ export default function Candidates() {
                 <td className="max-w-[220px] pr-4"><div className="truncate font-medium text-slate-700">{c.current_position || '—'}</div><div className="truncate text-xs text-slate-500">{c.current_organization}</div></td>
                 <td className="pr-4 text-slate-600">{c.location || place(c) || '—'}</td>
                 <td className="max-w-[240px] pr-4"><div className="flex flex-wrap gap-1">{c.skills.slice(0, 3).map((s) => <Badge key={s}>{s}</Badge>)}{c.skills.length > 3 && <span className="self-center text-xs text-slate-400">+{c.skills.length - 3}</span>}{!c.skills.length && <span className="text-xs text-slate-300">No skills</span>}</div></td>
-                <td className="pr-4"><div className="flex gap-1"><Dot on={!!c.email} icon={Mail} label="Email" /><Dot on={!!c.phone} icon={Phone} label="Phone" /><Dot on={!!c.has_resume} icon={FileText} label="Resume" /></div></td>
+                <td className="pr-4"><div className="flex gap-1"><Dot on={!!c.email} icon={Mail} label="Email" /><Dot on={!!c.phone} icon={Phone} label="Phone" /><Dot on={!!c.has_resume} icon={FileText} label="Resume" />{canWrite && c.phone && <CallButton candidateId={c.id} compact />}</div></td>
                 <td className="whitespace-nowrap pr-5 text-right text-xs text-slate-500">{ago(c.rc_updated_at)}</td>
               </tr>
             ))}
@@ -136,11 +137,12 @@ export default function Candidates() {
       {sel.size > 0 && (
         <div className="fixed bottom-6 left-1/2 z-30 flex -translate-x-1/2 animate-pop items-center gap-3 rounded-2xl bg-slate-900 py-2.5 pl-5 pr-3 text-sm text-slate-50 shadow-pop dark:bg-slate-200 dark:text-slate-900">
           <span><b className="font-semibold">{sel.size}</b> selected</span>
-          {canWrite && <Button size="sm" onClick={() => setPick(true)}>Add to job…</Button>}
+          {canWrite && <Button size="sm" onClick={() => setPick('add')}>Add to job…</Button>}
+          {canWrite && <Button size="sm" onClick={() => setPick('call')}><Phone className="h-3.5 w-3.5" />Add and call now…</Button>}
           <button className="rounded-lg p-1.5 text-slate-400 hover:bg-white/10" title="Clear selection" onClick={() => setSel(new Set())}><X className="h-4 w-4" /></button>
         </div>
       )}
-      {pick && <PickJobModal candidateIds={[...sel]} onClose={() => setPick(false)} onDone={() => setSel(new Set())} />}
+      {pick && <PickJobModal candidateIds={[...sel]} callNow={pick === 'call'} onClose={() => setPick(null)} onDone={() => setSel(new Set())} />}
     </div>
   )
 }

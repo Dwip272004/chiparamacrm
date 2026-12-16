@@ -8,6 +8,7 @@ import { Avatar, Badge, Button, Drawer, Modal, Select, Spinner, SyncBadge, Texta
 import { Briefcase, Clock } from 'lucide-react'
 import CandidateForm from './CandidateForm'
 import { PickJobModal } from './AssignModal'
+import CallButton from './CallButton'
 import { useShell } from './Shell'
 import { RichText } from './Rich'
 import DocxPreview from './DocxPreview'
@@ -67,7 +68,7 @@ export default function CandidateDrawer({ id, onClose }: { id: string | null; on
             <div className="mt-4 flex flex-wrap items-center gap-2">
               {canWrite && <Button onClick={() => setPick(true)}><Plus className="h-4 w-4" />Add to job</Button>}
               <LinkBtn href={c.data.email ? `mailto:${c.data.email}` : undefined} icon={Mail}>{c.data.email ? 'Email' : 'No email'}</LinkBtn>
-              <LinkBtn href={c.data.phone ? `tel:${c.data.phone.replace(/\s/g, '')}` : undefined} icon={Phone}>{c.data.phone ? 'Call' : 'No phone'}</LinkBtn>
+              {canWrite && c.data.phone ? <CallButton key={c.data.id} candidateId={c.data.id} /> : <LinkBtn href={c.data.phone ? `tel:${c.data.phone.replace(/\s/g, '')}` : undefined} icon={Phone}>{c.data.phone ? 'Call' : 'No phone'}</LinkBtn>}
               {c.data.linkedin_url && <LinkBtn href={c.data.linkedin_url.startsWith('http') ? c.data.linkedin_url : `https://${c.data.linkedin_url}`} icon={ExternalLink} external>LinkedIn</LinkBtn>}
             </div>
             <div className="-mb-px mt-4 flex gap-1">

@@ -30,8 +30,8 @@ function Copyable({ text, label }: { text: string; label: string }) {
 // Full-page calling screen for one candidate, with fast navigation through the queue.
 export default function CallProfile() {
   const { id = '' } = useParams(); const [sp] = useSearchParams(); const navigate = useNavigate()
-  const job = sp.get('job') ?? ''; const lot = sp.get('lot') ?? ''
-  const qs = [job && `job=${job}`, lot && `lot=${lot}`].filter(Boolean).join('&')
+  const job = sp.get('job') ?? ''; const lot = sp.get('lot') ?? ''; const only = sp.get('only') ?? ''   // a hand-picked batch, in order
+  const qs = [job && `job=${job}`, lot && `lot=${lot}`, only && `only=${only}`].filter(Boolean).join('&')
   const list = useCallList(); const { isAdmin, member } = useAuth(); const me = member?.user_id
   const rows = list.data
   const available = (r: CallRow) => isAdmin || claimOf(r, me) !== 'taken'   // callers can only work free candidates and their own
@@ -41,8 +41,11 @@ export default function CallProfile() {
   useEffect(() => {
     if (!rows || snap.current) return
     snap.current = true
-    setQueue(rows.filter((r) => callBucket(r) !== 'done' && !isWaiting(r) && available(r) && (!job || r.job_candidates.job_id === job) && (!lot || r.batch_id === lot)).sort(sortForCalling).map((r) => r.job_candidate_id))
-  }, [rows, job, lot])
+    const pick = only ? only.split(',') : null
+    const found = rows.filter((r) => callBucket(r) !== 'done' && !isWaiting(r) && available(r) && (!job || r.job_candidates.job_id === job) && (!lot || r.batch_id === lot) && (!pick || pick.includes(r.job_candidate_id)))
+    found.sort(pick ? (a, b) => pick.indexOf(a.job_candidate_id) - pick.indexOf(b.job_candidate_id) : sortForCalling)
+    setQueue(found.map((r) => r.job_candidate_id))
+  }, [rows, job, lot, only])
 
   const row = rows?.find((r) => r.job_candidate_id === id)
   const pos = queue.indexOf(id)

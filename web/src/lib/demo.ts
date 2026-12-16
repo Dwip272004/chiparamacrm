@@ -135,6 +135,7 @@ class Q {
       else if (rel === 'outreach' && inner.trim() === 'count') out.outreach = [{ count: outreach.filter((o) => o.batch_id === r.id).length }]
       else if (rel === 'candidates') out.candidates = candidates.find((c) => c.id === r.candidate_id) ?? r.candidates
       else if (rel === 'jobs') out.jobs = jobs.find((j) => j.id === r.job_id)
+      else if (rel === 'outreach') out.outreach = outreach.find((o) => o.job_candidate_id === r.id) ?? null
     }
     return out
   }
@@ -178,6 +179,16 @@ const topBy = (f: (c: any) => string[], n: number, key: string) => { const m = n
 const series = (f: (d: number) => number) => Array.from({ length: 14 }, (_, i) => ({ d: new Date(Date.now() - (13 - i) * day).toISOString().slice(0, 10), n: f(i) }))
 const rpcs: Record<string, (a: any) => any> = {
   search_candidates: search,
+  assign_candidates: (a) => {
+    let n = 0
+    for (const c of a.p_candidates as string[]) {
+      if (jobCands.some((j) => j.job_id === a.p_job && j.candidate_id === c)) continue
+      const id = uid('jc', 9000 + jobCands.length)
+      jobCands.push({ ...jobCands[0], id, job_id: a.p_job, candidate_id: c, stage_name: 'Applied' })
+      outreach.push({ ...outreach[0], job_candidate_id: id, call_status: 'not_called', call_assigned_to: null, call_attempts: 0, last_called_at: null, call_notes: null, callback_at: null }); n++
+    }
+    return n
+  },
   location_options: locationOptions,
   candidate_tags: () => [{ tag: 'RecruitCRM', n: candidates.length }],
   dashboard: () => ({

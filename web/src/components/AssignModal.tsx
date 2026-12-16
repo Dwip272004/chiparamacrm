@@ -1,8 +1,12 @@
 import { useState } from 'react'
-import { Search } from 'lucide-react'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { Phone, Search } from 'lucide-react'
 import { useCandidateSearch, useJobs, useRpc } from '../lib/api'
 import { useDebounced, place, isOpenStatus } from '../lib/util'
-import { Badge, Button, Input, Modal, Spinner } from './ui'
+import { useAuth } from '../lib/auth'
+import { supabase, unwrap } from '../lib/supabase'
+import { fetchListings, readiness, useGoCall, type Readiness } from '../lib/listings'
+import { Badge, Button, Input, Modal, Spinner, useToast } from './ui'
 
 // Add candidates TO a job (pick candidates) - used on the job board.
 export function AddCandidatesModal({ jobId, onClose }: { jobId: string; onClose: () => void }) {
@@ -30,17 +34,62 @@ export function AddCandidatesModal({ jobId, onClose }: { jobId: string; onClose:
   )
 }
 
-// Add selected candidates to a job (pick a job) - used on the candidate list.
-export function PickJobModal({ candidateIds, onClose, onDone }: { candidateIds: string[]; onClose: () => void; onDone?: () => void }) {
+// Add selected candidates to a job (pick a job) - used on the candidate list, profile and call button.
+// With callNow, the call screen opens on the first of them as soon as they are added.
+export function PickJobModal({ candidateIds, callNow, onClose, onDone }: { candidateIds: string[]; callNow?: boolean; onClose: () => void; onDone?: () => void }) {
   const jobs = useJobs(); const [q, setQ] = useState('')
-  const assign = useRpc<{ p_job: string; p_candidates: string[] }>('assign_candidates', { ok: 'Added to pipeline', onDone: () => { onDone?.(); onClose() } })
+  const { isAdmin, member } = useAuth(); const goCall = useGoCall(); const toast = useToast(); const qc = useQueryClient()
+  const [result, setResult] = useState<null | { jobId: string; job: string; added: number; already: number; ready: string[]; count: Record<Readiness, number> }>(null)
+  const assign = useMutation({
+    mutationFn: async (j: { id: string; name: string }) => {
+      const already = (await fetchListings(candidateIds, j.id)).length
+      const added = await unwrap<number>(supabase.rpc('assign_candidates', { p_job: j.id, p_candidates: candidateIds }))
+      // keep the order the people were ticked in
+      const after = await fetchListings(candidateIds, j.id)
+      const count: Record<Readiness, number> = { ready: 0, unlisted: 0, no_phone: 0, taken: 0, later: 0, done: 0 }
+      const ready: string[] = []
+      for (const id of candidateIds) {
+        const l = after.find((x) => x.candidate_id === id); if (!l) continue
+        const r = readiness(l, member?.user_id, isAdmin); count[r]++
+        if (r === 'ready') ready.push(l.id)
+      }
+      return { jobId: j.id, job: j.name, added, already, ready, count }
+    },
+    onSuccess: (r) => {
+      for (const k of ['cands', 'cand', 'cand-assign', 'board', 'jobs', 'job', 'dashboard', 'job-stats', 'job-outreach', 'call-list']) void qc.invalidateQueries({ queryKey: [k] })
+      onDone?.()
+      if (callNow && r.ready.length) { onClose(); goCall(r.ready, r.jobId) } else setResult(r)
+    },
+    onError: (e: Error) => toast(e.message, 'err'),
+  })
   const list = (jobs.data ?? []).filter((j) => isOpenStatus(j.status ?? 'open') && j.name.toLowerCase().includes(q.toLowerCase()))
+  const people = (n: number) => `${n} ${n === 1 ? 'person' : 'people'}`
+
+  if (result) {
+    const lines: [number, string][] = [
+      [result.already, 'already on this job'],
+      [result.count.no_phone, 'with no phone number'],
+      [result.count.unlisted, 'not put on the calling list (marked do not call, or the job is not taking calls)'],
+      [result.count.taken, 'being handled by a colleague'],
+      [result.count.later, 'with a callback booked for later'],
+      [result.count.done, 'already called and closed'],
+    ]
+    return (
+      <Modal open onClose={onClose} title={result.job}>
+        <p className="text-sm text-slate-700"><b className="font-semibold">{result.added}</b> added to the job. <b className="font-semibold text-emerald-700">{result.ready.length}</b> ready to call.</p>
+        <ul className="mt-2 space-y-1 text-sm text-slate-500">{lines.filter(([n]) => n > 0).map(([n, t]) => <li key={t}>{people(n)} {t}</li>)}</ul>
+        <div className="mt-5 flex justify-end gap-2"><Button variant="secondary" onClick={onClose}>Done</Button>
+          {result.ready.length > 0 && <Button onClick={() => { onClose(); goCall(result.ready, result.jobId) }}><Phone className="h-4 w-4" />Start calling</Button>}</div>
+      </Modal>
+    )
+  }
+  const n = candidateIds.length
   return (
-    <Modal open onClose={onClose} title={`Add ${candidateIds.length} candidate${candidateIds.length > 1 ? 's' : ''} to a job`}>
+    <Modal open onClose={onClose} title={callNow ? `Call ${people(n)} about which job?` : `Add ${n} candidate${n > 1 ? 's' : ''} to a job`}>
       <Input autoFocus placeholder="Filter open jobs…" value={q} onChange={(e) => setQ(e.target.value)} className="mb-3" />
       <div className="max-h-[50vh] overflow-auto scroll-thin rounded-lg border border-slate-200">
         {jobs.isLoading ? <Spinner /> : list.map((j) => (
-          <button key={j.id} disabled={assign.isPending} onClick={() => assign.mutate({ p_job: j.id, p_candidates: candidateIds })} className="flex w-full items-center justify-between border-b border-slate-100 px-3 py-2.5 text-left last:border-0 hover:bg-brand-50">
+          <button key={j.id} disabled={assign.isPending} onClick={() => assign.mutate({ id: j.id, name: j.name })} className="flex w-full items-center justify-between border-b border-slate-100 px-3 py-2.5 text-left last:border-0 hover:bg-brand-50">
             <div><div className="text-sm font-medium text-slate-800">{j.name}</div><div className="text-xs text-slate-500">{[j.company_name, place(j)].filter(Boolean).join(' · ')}</div></div>
             <Badge tone="brand">{j.job_candidates?.[0]?.count ?? 0} in pipeline</Badge>
           </button>
