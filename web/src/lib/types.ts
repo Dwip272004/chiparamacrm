@@ -1,6 +1,8 @@
 export type Role = 'admin' | 'manager' | 'recruiter' | 'viewer'
 export interface Member { user_id: string; email: string; full_name: string | null; role: Role; is_active: boolean }
 export interface CandidateRow {
+  /** standard "City, State, Country" name */
+  location?: string | null
   id: string; full_name: string; email: string | null; phone: string | null; current_position: string | null
   current_organization: string | null; city: string | null; state: string | null; country: string | null
   skills: string[]; experience_years: number | null; rc_updated_at: string | null; sync_status: string; off_limit: boolean; has_resume?: boolean; has_linkedin?: boolean

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ChevronLeft, ChevronRight, FileText, FileUp, Mail, MapPin, Phone, Plus, Search, SlidersHorizontal, Users, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, FileText, FileUp, Mail, Phone, Plus, Search, SlidersHorizontal, Users, X } from 'lucide-react'
 import { useSearchParams } from 'react-router-dom'
 import { useCandidateSearch, useCandidateTags } from '../lib/api'
 import { useAuth } from '../lib/auth'
@@ -9,24 +9,25 @@ import { useShell } from '../components/Shell'
 import { PickJobModal } from '../components/AssignModal'
 import ImportCandidates from '../components/ImportCandidates'
 import HotStar from '../components/HotStar'
+import LocationFilter from '../components/LocationFilter'
 
 const PAGE = 50
 
 export default function Candidates() {
   const shell = useShell(); const { canWrite } = useAuth()
   const [sp] = useSearchParams()
-  const [q, setQ] = useState(sp.get('q') ?? ''); const [city, setCity] = useState(sp.get('city') ?? ''); const [skill, setSkill] = useState(sp.get('skill') ?? '')
+  const [q, setQ] = useState(sp.get('q') ?? ''); const [skill, setSkill] = useState(sp.get('skill') ?? '')
   // exact drill-down filters (from dashboard clicks): shown as removable chips
-  const [stage, setStage] = useState(sp.get('stage') ?? ''); const [locExact, setLocExact] = useState(sp.get('place') ?? ''); const [skillExact, setSkillExact] = useState(sp.get('skillx') ?? '')
+  const [stage, setStage] = useState(sp.get('stage') ?? ''); const [locExact, setLocExact] = useState(sp.get('place') ?? sp.get('city') ?? ''); const [skillExact, setSkillExact] = useState(sp.get('skillx') ?? '')
   const [tag, setTag] = useState(sp.get('tag') ?? ''); const tags = useCandidateTags()
-  useEffect(() => { setQ(sp.get('q') ?? ''); setCity(sp.get('city') ?? ''); setSkill(sp.get('skill') ?? ''); setStage(sp.get('stage') ?? ''); setLocExact(sp.get('place') ?? ''); setSkillExact(sp.get('skillx') ?? ''); setTag(sp.get('tag') ?? '') }, [sp])
+  useEffect(() => { setQ(sp.get('q') ?? ''); setSkill(sp.get('skill') ?? ''); setStage(sp.get('stage') ?? ''); setLocExact(sp.get('place') ?? sp.get('city') ?? ''); setSkillExact(sp.get('skillx') ?? ''); setTag(sp.get('tag') ?? '') }, [sp])
   const [contact, setContact] = useState(''); const [hasEmail, setHasEmail] = useState(''); const [hasPhone, setHasPhone] = useState(''); const [hasSkills, setHasSkills] = useState(''); const [hasResume, setHasResume] = useState(''); const [hasLinkedin, setHasLinkedin] = useState('')
   const [page, setPage] = useState(0); const [sel, setSel] = useState<Set<string>>(new Set()); const [cursor, setCursor] = useState(-1)
   const [pick, setPick] = useState(false); const [imp, setImp] = useState(false); const [more, setMore] = useState(false)
-  const dq = useDebounced(q, 250), dc = useDebounced(city, 300), ds = useDebounced(skill, 300)
-  useEffect(() => { setPage(0); setCursor(-1) }, [dq, dc, ds, contact, hasEmail, hasPhone, hasSkills, hasResume, hasLinkedin, stage, locExact, skillExact, tag])
-  const res = useCandidateSearch({ q: dq, city: dc, skill: ds, contact, hasEmail, hasPhone, hasSkills, hasResume, hasLinkedin, stage, place: locExact, skillExact, tag, limit: PAGE, offset: page * PAGE })
-  const filtered = !!(tag || dq || dc || ds || stage || locExact || skillExact || contact || hasEmail || hasPhone || hasSkills || hasResume || hasLinkedin)
+  const dq = useDebounced(q, 250), ds = useDebounced(skill, 300)
+  useEffect(() => { setPage(0); setCursor(-1) }, [dq, ds, contact, hasEmail, hasPhone, hasSkills, hasResume, hasLinkedin, stage, locExact, skillExact, tag])
+  const res = useCandidateSearch({ q: dq, skill: ds, contact, hasEmail, hasPhone, hasSkills, hasResume, hasLinkedin, stage, place: locExact, skillExact, tag, limit: PAGE, offset: page * PAGE })
+  const filtered = !!(tag || dq || ds || stage || locExact || skillExact || contact || hasEmail || hasPhone || hasSkills || hasResume || hasLinkedin)
   const rows = res.data?.rows ?? []; const total = res.data?.total ?? 0
 
   useEffect(() => {
@@ -44,7 +45,7 @@ export default function Candidates() {
   const allOnPage = rows.length > 0 && rows.every((r) => sel.has(r.id))
 
   const activeMore = [hasEmail, hasPhone, hasSkills, hasResume, hasLinkedin].filter(Boolean).length
-  const clearAll = () => { setQ(''); setCity(''); setSkill(''); setContact(''); setHasEmail(''); setHasPhone(''); setHasSkills(''); setHasResume(''); setHasLinkedin(''); setStage(''); setLocExact(''); setSkillExact(''); setTag('') }
+  const clearAll = () => { setQ(''); setSkill(''); setContact(''); setHasEmail(''); setHasPhone(''); setHasSkills(''); setHasResume(''); setHasLinkedin(''); setStage(''); setLocExact(''); setSkillExact(''); setTag('') }
   const Dot = ({ on, icon: Icon, label }: { on: boolean; icon: typeof Mail; label: string }) => (
     <span title={`${label}: ${on ? 'yes' : 'missing'}`} className={cx('flex h-6 w-6 items-center justify-center rounded-md', on ? 'bg-brand-50 text-brand-600' : 'bg-slate-50 text-slate-300')}><Icon className="h-3.5 w-3.5" /></span>
   )
@@ -60,10 +61,10 @@ export default function Candidates() {
           <div className="relative min-w-[280px] flex-1"><Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
             <Input data-search autoFocus className="h-10 pl-9 pr-16" placeholder="Search name, email, phone, title, company, skill…" title={'Plain words, or Boolean: AND, OR, NOT, ( ) and "quoted phrases"'} value={q} onChange={(e) => setQ(e.target.value)} />
             {q ? <button onClick={() => setQ('')} className="absolute right-2.5 top-2.5 rounded p-0.5 text-slate-400 hover:text-slate-700"><X className="h-4 w-4" /></button> : <kbd className="absolute right-3 top-2.5">/</kbd>}</div>
-          <div className="relative w-52"><MapPin className="absolute left-3 top-3 h-4 w-4 text-slate-400" /><Input className="h-10 pl-9" placeholder="Location" title="Several locations separated by commas: must match all" value={city} onChange={(e) => setCity(e.target.value)} /></div>
           <Input className="!h-10 !w-52" placeholder="Skills (python AND uvm)" title={'Boolean search: AND, OR, NOT, ( ) and "quoted phrases"\nExample: verilog AND (uvm OR "system verilog") NOT matlab\nA comma also means AND.'} value={skill} onChange={(e) => setSkill(e.target.value)} />
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-2">
+          <LocationFilter value={locExact} onChange={setLocExact} />
           <div className="flex gap-0.5 rounded-lg bg-slate-100 p-0.5">
             {([
               ['All', !contact && !hasEmail && !hasPhone, () => { setContact(''); setHasEmail(''); setHasPhone('') }, null],
@@ -80,7 +81,7 @@ export default function Candidates() {
           </select>
           <button onClick={() => setMore(!more)} className={cx('inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-[13px] font-medium transition', more || activeMore ? 'border-brand-300 bg-brand-50 text-brand-700' : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300')}>
             <SlidersHorizontal className="h-3.5 w-3.5" />More filters{activeMore > 0 && <span className="rounded-full bg-brand-600 px-1.5 text-[10px] font-semibold text-white">{activeMore}</span>}</button>
-          {!!(stage || locExact || skillExact) && ([['In stage', stage, setStage], ['Location', locExact, setLocExact], ['Skill', skillExact, setSkillExact]] as const).filter(([, v]) => v).map(([l, v, set]) => (
+          {!!(stage || skillExact) && ([['In stage', stage, setStage], ['Skill', skillExact, setSkillExact]] as const).filter(([, v]) => v).map(([l, v, set]) => (
             <span key={l} className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-brand-600 pl-3 pr-1.5 text-[13px] font-medium text-white">{l}: <b className="font-semibold capitalize">{v}</b>
               <button onClick={() => set('')} title="Remove filter" className="rounded p-1 hover:bg-white/20"><X className="h-3 w-3" /></button></span>))}
           {filtered && <button onClick={clearAll} className="ml-auto text-[13px] font-medium text-brand-600 hover:underline">Clear all</button>}
@@ -112,7 +113,7 @@ export default function Candidates() {
                   <div className="min-w-0"><div className="flex items-center gap-1.5 font-semibold text-slate-900"><HotStar id={c.id} className="-ml-1" />{c.full_name || 'Unnamed'}<Verified email={c.email} phone={c.phone} /><SyncBadge status={c.sync_status} />{c.off_limit && <Badge tone="red">Off limit</Badge>}</div>
                     <div className="truncate text-xs text-slate-500">{c.email || c.phone || <span className="text-slate-400">No contact details</span>}</div></div></div></td>
                 <td className="max-w-[220px] pr-4"><div className="truncate font-medium text-slate-700">{c.current_position || '—'}</div><div className="truncate text-xs text-slate-500">{c.current_organization}</div></td>
-                <td className="pr-4 text-slate-600">{place(c) || '—'}</td>
+                <td className="pr-4 text-slate-600">{c.location || place(c) || '—'}</td>
                 <td className="max-w-[240px] pr-4"><div className="flex flex-wrap gap-1">{c.skills.slice(0, 3).map((s) => <Badge key={s}>{s}</Badge>)}{c.skills.length > 3 && <span className="self-center text-xs text-slate-400">+{c.skills.length - 3}</span>}{!c.skills.length && <span className="text-xs text-slate-300">No skills</span>}</div></td>
                 <td className="pr-4"><div className="flex gap-1"><Dot on={!!c.email} icon={Mail} label="Email" /><Dot on={!!c.phone} icon={Phone} label="Phone" /><Dot on={!!c.has_resume} icon={FileText} label="Resume" /></div></td>
                 <td className="whitespace-nowrap pr-5 text-right text-xs text-slate-500">{ago(c.rc_updated_at)}</td>

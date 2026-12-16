@@ -19,6 +19,9 @@ export function useCandidateSearch(a: SearchArgs, enabled = true) {
     })),
   })
 }
+export const useLocationOptions = () => useQuery({
+  queryKey: ['location-options'], staleTime: 10 * 60_000, queryFn: () => unwrap<{ label: string; n: number }[]>(supabase.rpc('location_options')),
+})
 export const useCandidateTags = () => useQuery({
   queryKey: [...keys.cands, 'tags'], queryFn: () => unwrap<{ tag: string; n: number }[]>(supabase.rpc('candidate_tags')),
 })

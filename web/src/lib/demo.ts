@@ -143,6 +143,12 @@ class Q {
 
 /* ---------- rpc ---------- */
 const stageCounts = () => stages.map((s) => ({ stage: s.name, n: new Set(jobCands.filter((j) => j.stage_name === s.name).map((j) => j.candidate_id)).size })).sort((a, b) => b.n - a.n)
+const locOf = (c: any) => [c.city, c.state, c.country].filter(Boolean).join(', ')
+function locationOptions() {
+  const m = new Map<string, number>()
+  candidates.forEach((c) => { const p = locOf(c).split(', ').filter(Boolean); p.forEach((_, i) => { const l = p.slice(i).join(', '); m.set(l, (m.get(l) ?? 0) + 1) }) })
+  return [...m].sort((a, b) => b[1] - a[1]).map(([label, n]) => ({ label, n }))
+}
 function search(a: any) {
   const q = (a.p_q ?? '').toLowerCase().split(/\s+/).filter(Boolean)
   const csv = (s?: string) => (s ?? '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean)
@@ -159,7 +165,7 @@ function search(a: any) {
     if (a.p_contact === 'none' && (e || p)) return false
     for (const [k, f] of [['p_has_email', e], ['p_has_phone', p], ['p_has_skills', c.skills.length > 0], ['p_has_resume', c.has_resume], ['p_has_linkedin', c.has_linkedin]] as const) { if (a[k] === 'with' && !f) return false; if (a[k] === 'without' && f) return false }
     if (a.p_stage && !jobCands.some((j) => j.candidate_id === c.id && j.stage_name.toLowerCase() === a.p_stage.toLowerCase())) return false
-    if (a.p_place && (c.city ?? '').toLowerCase() !== a.p_place.toLowerCase()) return false
+    if (a.p_place && !a.p_place.toLowerCase().split('|').some((t: string) => { const l = locOf(c).toLowerCase(); return l === t || l.endsWith(', ' + t) || (c.city ?? '').toLowerCase() === t })) return false
     if (a.p_tag && !((c as any).tags ?? ['RecruitCRM']).includes(a.p_tag)) return false
     if (a.p_skill_exact && !c.skills.some((s: string) => s.toLowerCase() === a.p_skill_exact.toLowerCase())) return false
     if (a.p_exclude_job && jobCands.some((j) => j.job_id === a.p_exclude_job && j.candidate_id === c.id)) return false
@@ -172,6 +178,7 @@ const topBy = (f: (c: any) => string[], n: number, key: string) => { const m = n
 const series = (f: (d: number) => number) => Array.from({ length: 14 }, (_, i) => ({ d: new Date(Date.now() - (13 - i) * day).toISOString().slice(0, 10), n: f(i) }))
 const rpcs: Record<string, (a: any) => any> = {
   search_candidates: search,
+  location_options: locationOptions,
   candidate_tags: () => [{ tag: 'RecruitCRM', n: candidates.length }],
   dashboard: () => ({
     candidates: 12480, open_jobs: jobs.filter((j) => j.status === 'Open').length, my_open_tasks: tasks.length, my_overdue: 2, my_due_today: 1, pending_push: 3, last_sync: iso(8 * 60_000),
