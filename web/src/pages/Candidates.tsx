@@ -11,6 +11,7 @@ import CallButton from '../components/CallButton'
 import ImportCandidates from '../components/ImportCandidates'
 import HotStar from '../components/HotStar'
 import LocationFilter from '../components/LocationFilter'
+import { NoteFilter, NoteHits, type NoteMode } from '../components/Notes'
 
 const PAGE = 50
 
@@ -23,12 +24,13 @@ export default function Candidates() {
   const [tag, setTag] = useState(sp.get('tag') ?? ''); const tags = useCandidateTags()
   useEffect(() => { setQ(sp.get('q') ?? ''); setSkill(sp.get('skill') ?? ''); setStage(sp.get('stage') ?? ''); setLocExact(sp.get('place') ?? sp.get('city') ?? ''); setSkillExact(sp.get('skillx') ?? ''); setTag(sp.get('tag') ?? '') }, [sp])
   const [contact, setContact] = useState(''); const [hasEmail, setHasEmail] = useState(''); const [hasPhone, setHasPhone] = useState(''); const [hasSkills, setHasSkills] = useState(''); const [hasResume, setHasResume] = useState(''); const [hasLinkedin, setHasLinkedin] = useState('')
+  const [noteMode, setNoteMode] = useState<NoteMode>(''); const [noteQ, setNoteQ] = useState(''); const dn = useDebounced(noteQ, 300)
   const [page, setPage] = useState(0); const [sel, setSel] = useState<Set<string>>(new Set()); const [cursor, setCursor] = useState(-1)
   const [pick, setPick] = useState<null | 'add' | 'call'>(null); const [imp, setImp] = useState(false); const [more, setMore] = useState(false)
   const dq = useDebounced(q, 250), ds = useDebounced(skill, 300)
-  useEffect(() => { setPage(0); setCursor(-1) }, [dq, ds, contact, hasEmail, hasPhone, hasSkills, hasResume, hasLinkedin, stage, locExact, skillExact, tag])
-  const res = useCandidateSearch({ q: dq, skill: ds, contact, hasEmail, hasPhone, hasSkills, hasResume, hasLinkedin, stage, place: locExact, skillExact, tag, limit: PAGE, offset: page * PAGE })
-  const filtered = !!(tag || dq || ds || stage || locExact || skillExact || contact || hasEmail || hasPhone || hasSkills || hasResume || hasLinkedin)
+  useEffect(() => { setPage(0); setCursor(-1) }, [dq, ds, contact, hasEmail, hasPhone, hasSkills, hasResume, hasLinkedin, stage, locExact, skillExact, tag, noteMode, dn])
+  const res = useCandidateSearch({ q: dq, skill: ds, contact, hasEmail, hasPhone, hasSkills, hasResume, hasLinkedin, stage, place: locExact, skillExact, tag, hasNote: noteMode, noteQ: dn, limit: PAGE, offset: page * PAGE })
+  const filtered = !!(noteMode || dn || tag || dq || ds || stage || locExact || skillExact || contact || hasEmail || hasPhone || hasSkills || hasResume || hasLinkedin)
   const rows = res.data?.rows ?? []; const total = res.data?.total ?? 0
 
   useEffect(() => {
@@ -46,7 +48,7 @@ export default function Candidates() {
   const allOnPage = rows.length > 0 && rows.every((r) => sel.has(r.id))
 
   const activeMore = [hasEmail, hasPhone, hasSkills, hasResume, hasLinkedin].filter(Boolean).length
-  const clearAll = () => { setQ(''); setSkill(''); setContact(''); setHasEmail(''); setHasPhone(''); setHasSkills(''); setHasResume(''); setHasLinkedin(''); setStage(''); setLocExact(''); setSkillExact(''); setTag('') }
+  const clearAll = () => { setQ(''); setSkill(''); setContact(''); setHasEmail(''); setHasPhone(''); setHasSkills(''); setHasResume(''); setHasLinkedin(''); setStage(''); setLocExact(''); setSkillExact(''); setTag(''); setNoteMode(''); setNoteQ('') }
   const Dot = ({ on, icon: Icon, label }: { on: boolean; icon: typeof Mail; label: string }) => (
     <span title={`${label}: ${on ? 'yes' : 'missing'}`} className={cx('flex h-6 w-6 items-center justify-center rounded-md', on ? 'bg-brand-50 text-brand-600' : 'bg-slate-50 text-slate-300')}><Icon className="h-3.5 w-3.5" /></span>
   )
@@ -80,6 +82,7 @@ export default function Candidates() {
             {tag && !tags.data?.some((t) => t.tag === tag) && <option value={tag}>Tag: {tag}</option>}
             {tags.data?.map((t) => <option key={t.tag} value={t.tag}>Tag: {t.tag} ({t.n.toLocaleString()})</option>)}
           </select>
+          <NoteFilter mode={noteMode} text={noteQ} onMode={setNoteMode} onText={setNoteQ} />
           <button onClick={() => setMore(!more)} className={cx('inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-[13px] font-medium transition', more || activeMore ? 'border-brand-300 bg-brand-50 text-brand-700' : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300')}>
             <SlidersHorizontal className="h-3.5 w-3.5" />More filters{activeMore > 0 && <span className="rounded-full bg-brand-600 px-1.5 text-[10px] font-semibold text-white">{activeMore}</span>}</button>
           {!!(stage || skillExact) && ([['In stage', stage, setStage], ['Skill', skillExact, setSkillExact]] as const).filter(([, v]) => v).map(([l, v, set]) => (
@@ -112,7 +115,8 @@ export default function Candidates() {
                 <td className="px-4" onClick={(e) => e.stopPropagation()}><input type="checkbox" checked={sel.has(c.id)} onChange={() => toggle(c.id)} className="h-4 w-4 rounded accent-[#4f46e5]" /></td>
                 <td className="py-3 pr-4"><div className="flex items-center gap-3"><Avatar name={c.full_name} size={9} />
                   <div className="min-w-0"><div className="flex items-center gap-1.5 font-semibold text-slate-900"><HotStar id={c.id} className="-ml-1" />{c.full_name || 'Unnamed'}<Verified email={c.email} phone={c.phone} /><SyncBadge status={c.sync_status} />{c.off_limit && <Badge tone="red">Off limit</Badge>}</div>
-                    <div className="truncate text-xs text-slate-500">{c.email || c.phone || <span className="text-slate-400">No contact details</span>}</div></div></div></td>
+                    <div className="truncate text-xs text-slate-500">{c.email || c.phone || <span className="text-slate-400">No contact details</span>}</div>
+                    <NoteHits hits={c.note_hits} query={dn} className="mt-1.5 max-w-md" /></div></div></td>
                 <td className="max-w-[220px] pr-4"><div className="truncate font-medium text-slate-700">{c.current_position || '—'}</div><div className="truncate text-xs text-slate-500">{c.current_organization}</div></td>
                 <td className="pr-4 text-slate-600">{c.location || place(c) || '—'}</td>
                 <td className="max-w-[240px] pr-4"><div className="flex flex-wrap gap-1">{c.skills.slice(0, 3).map((s) => <Badge key={s}>{s}</Badge>)}{c.skills.length > 3 && <span className="self-center text-xs text-slate-400">+{c.skills.length - 3}</span>}{!c.skills.length && <span className="text-xs text-slate-300">No skills</span>}</div></td>

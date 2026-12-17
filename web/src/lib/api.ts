@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { supabase, unwrap } from './supabase'
-import type { Candidate, CandidateRow, Job, JobCandidate, Member, Note, Stage, Task } from './types'
+import type { Candidate, CandidateRow, Job, JobCandidate, Member, Note, NoteHit, Stage, Task } from './types'
 import { useToast } from '../components/ui'
 
 export const keys = {
@@ -8,17 +8,21 @@ export const keys = {
 }
 
 import { compileBool, isBooleanQuery } from './boolean'
-export interface SearchArgs { q?: string; city?: string; skill?: string; excludeJob?: string; limit?: number; offset?: number; contact?: string; hasSkills?: string; hasResume?: string; hasLinkedin?: string; hasEmail?: string; hasPhone?: string; stage?: string; place?: string; skillExact?: string; tag?: string }
+export interface SearchArgs { q?: string; city?: string; skill?: string; excludeJob?: string; limit?: number; offset?: number; contact?: string; hasSkills?: string; hasResume?: string; hasLinkedin?: string; hasEmail?: string; hasPhone?: string; stage?: string; place?: string; skillExact?: string; tag?: string; hasNote?: string; noteQ?: string }
 export function useCandidateSearch(a: SearchArgs, enabled = true) {
   return useQuery({
     queryKey: [...keys.cands, a], enabled, placeholderData: (p) => p,
     queryFn: async () => unwrap<{ total: number; rows: CandidateRow[] }>(supabase.rpc('search_candidates', {
       p_q: a.q && !isBooleanQuery(a.q) ? a.q : null, p_q_rpn: a.q && isBooleanQuery(a.q) ? compileBool(a.q) : null, p_city: a.city || null, p_skill_rpn: compileBool(a.skill), p_exclude_job: a.excludeJob || null, p_limit: a.limit ?? 50, p_offset: a.offset ?? 0,
       p_contact: a.contact || null, p_has_skills: a.hasSkills || null, p_has_resume: a.hasResume || null, p_has_linkedin: a.hasLinkedin || null, p_has_email: a.hasEmail || null, p_has_phone: a.hasPhone || null,
-      p_stage: a.stage || null, p_place: a.place || null, p_skill_exact: a.skillExact || null, p_tag: a.tag || null,
+      p_stage: a.stage || null, p_place: a.place || null, p_skill_exact: a.skillExact || null, p_tag: a.tag || null, p_has_note: a.hasNote || null, p_note_q: a.noteQ?.trim() || null,
     })),
   })
 }
+export const useJobNoteHits = (q: string, enabled: boolean) => useQuery({
+  queryKey: ['job-note-hits', q], enabled, placeholderData: (p) => p,
+  queryFn: () => unwrap<{ job_id: string; notes: NoteHit[] }[]>(supabase.rpc('job_note_hits', { p_q: q.trim() || null })),
+})
 export const useLocationOptions = () => useQuery({
   queryKey: ['location-options'], staleTime: 10 * 60_000, queryFn: () => unwrap<{ label: string; n: number }[]>(supabase.rpc('location_options')),
 })

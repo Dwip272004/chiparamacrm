@@ -1,6 +1,9 @@
 export type Role = 'admin' | 'manager' | 'recruiter' | 'viewer'
 export interface Member { user_id: string; email: string; full_name: string | null; role: Role; is_active: boolean }
+export interface NoteHit { source: string; body: string; at: string | null; who?: string | null }
 export interface CandidateRow {
+  /** matching notes, only when filtering by notes */
+  note_hits?: NoteHit[] | null
   /** standard "City, State, Country" name */
   location?: string | null
   id: string; full_name: string; email: string | null; phone: string | null; current_position: string | null

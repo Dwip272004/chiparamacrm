@@ -1,12 +1,13 @@
 import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { BarChart3, Briefcase, MapPin, Plus, Search, SlidersHorizontal, X } from 'lucide-react'
-import { useJobs, useJobStats } from '../lib/api'
+import { useJobNoteHits, useJobs, useJobStats } from '../lib/api'
 import { useAuth } from '../lib/auth'
-import { cx, isOpenStatus, isPendingStatus } from '../lib/util'
+import { cx, isOpenStatus, isPendingStatus, useDebounced } from '../lib/util'
 import { Button, Empty, Input, Modal, PageHeader, Segmented, Spinner } from '../components/ui'
 import { useShell } from '../components/Shell'
 import JobCard from '../components/JobCard'
+import { NoteFilter, type NoteMode } from '../components/Notes'
 import SubmitJD from '../components/SubmitJD'
 import JobMetrics, { type Apply } from '../components/JobMetrics'
 import DateFilter, { ANY_DATE, inDateRange, isDateSet } from '../components/DateFilter'
@@ -25,6 +26,10 @@ export default function Jobs() {
   const [q, setQ] = useState(''); const [status, setStatus] = useState('open')
   const [added, setAdded] = useState(ANY_DATE); const [client, setClient] = useState(''); const [location, setLocation] = useState(''); const [mode, setMode] = useState(''); const [emp, setEmp] = useState('')
   const [skill, setSkill] = useState(''); const [pipe, setPipe] = useState(''); const [prio, setPrio] = useState(''); const [metrics, setMetrics] = useState(false); const [jd, setJd] = useState(false); const [sort, setSort] = useState<Sort>('updated'); const [more, setMore] = useState(false)
+  const [noteMode, setNoteMode] = useState<NoteMode>(''); const [noteQ, setNoteQ] = useState(''); const dn = useDebounced(noteQ, 300)
+  const noteOn = !!(noteMode || dn.trim())
+  const notes = useJobNoteHits(dn, noteOn)
+  const hits = useMemo(() => new Map((notes.data ?? []).map((n) => [n.job_id, n.notes])), [notes.data])
   const all = jobs.data ?? []
   const opts = useMemo(() => ({ clients: uniq(all.map((j) => j.company_name)), modes: uniq(all.map((j) => j.work_mode)), emps: uniq(all.map((j) => j.employment_type)) }), [all])
   const nOf = (j: (typeof all)[number]) => j.job_candidates?.[0]?.count ?? 0
@@ -41,6 +46,7 @@ export default function Jobs() {
       if (emp && j.employment_type !== emp) return false
       if (loc && ![j.city, j.state, j.country].join(' ').toLowerCase().includes(loc)) return false
       if (skills.length && !skills.every((k) => j.skills.some((s) => s.toLowerCase().includes(k)))) return false
+      if (noteOn && notes.data && (noteMode === 'without') === hits.has(j.id)) return false
       const n = nOf(j)
       if (pipe === 'has' && n === 0) return false
       if (pipe === 'empty' && n > 0) return false
@@ -54,15 +60,15 @@ export default function Jobs() {
     }
     const sorted = out.sort(by[sort])
     return { pre: sorted, list: prio ? sorted.filter((j) => asPriority(j.priority) === prio) : sorted }
-  }, [all, q, status, exact, client, location, mode, emp, skill, pipe, sort, prio, added])  // eslint-disable-line react-hooks/exhaustive-deps
+  }, [all, q, status, exact, client, location, mode, emp, skill, pipe, sort, prio, added, noteOn, noteMode, hits])  // eslint-disable-line react-hooks/exhaustive-deps
 
   const openN = all.filter((j) => isOpenStatus(j.status)).length; const pendingN = all.filter((j) => isPendingStatus(j.status)).length
   const activeMore = [client, location, mode, emp, skill, pipe].filter(Boolean).length
-  const filtered = !!(q || exact || activeMore || prio || isDateSet(added))
-  const clearAll = () => { setQ(''); setSp({}); setClient(''); setLocation(''); setMode(''); setEmp(''); setSkill(''); setPipe(''); setPrio(''); setStatus('open'); setAdded(ANY_DATE) }
+  const filtered = !!(noteOn || q || exact || activeMore || prio || isDateSet(added))
+  const clearAll = () => { setQ(''); setSp({}); setClient(''); setLocation(''); setMode(''); setEmp(''); setSkill(''); setPipe(''); setPrio(''); setStatus('open'); setAdded(ANY_DATE); setNoteMode(''); setNoteQ('') }
   const applyMetric = (a: Apply) => {
     setQ(''); setSp({}); setClient(a.client ?? ''); setLocation(''); setMode(a.mode ?? ''); setEmp(''); setSkill(''); setPipe(a.pipe ?? ''); setPrio(a.prio ?? ''); setAdded(ANY_DATE)
-    setStatus(a.status ?? 'all'); setMetrics(false)
+    setNoteMode(''); setNoteQ(''); setStatus(a.status ?? 'all'); setMetrics(false)
   }
   const pick = (val: string, set: (v: string) => void, label: string, options: string[]) => (
     <select value={val} onChange={(e) => set(e.target.value)} className={cx(sel, val ? 'border-brand-300 bg-brand-50 text-brand-700' : 'border-slate-200 bg-white text-slate-600')}>
@@ -93,6 +99,7 @@ export default function Jobs() {
           {pick(client, setClient, 'Client', opts.clients)}
           {pick(mode, setMode, 'Work mode', opts.modes)}
           <DateFilter value={added} onChange={setAdded} />
+          <NoteFilter mode={noteMode} text={noteQ} onMode={setNoteMode} onText={setNoteQ} />
           {exact && <span className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-brand-600 pl-3 pr-1.5 text-[13px] font-medium text-white">Status: <b className="font-semibold">{exact}</b>
             <button onClick={() => setSp({})} title="Remove filter" className="rounded p-1 hover:bg-white/20"><X className="h-3 w-3" /></button></span>}
           <div className="ml-auto flex items-center gap-2 text-[13px] text-slate-500">
@@ -112,9 +119,9 @@ export default function Jobs() {
         )}
       </div>
 
-      {jobs.isLoading ? <Spinner /> : !list.length ? <Empty icon={<Briefcase />} title="No jobs match" hint="Try another status or clear some filters." action={filtered ? <Button variant="secondary" size="sm" onClick={clearAll}>Clear all filters</Button> : undefined} /> : (
+      {jobs.isLoading || (noteOn && notes.isLoading) ? <Spinner /> : !list.length ? <Empty icon={<Briefcase />} title="No jobs match" hint="Try another status or clear some filters." action={filtered ? <Button variant="secondary" size="sm" onClick={clearAll}>Clear all filters</Button> : undefined} /> : (
         <div className="grid grid-cols-1 gap-4 xl:grid-cols-2 min-[1750px]:grid-cols-3">
-          {list.map((j) => <JobCard key={j.id} j={j} stat={stats.data?.get(j.id)} canWrite={canWrite} />)}
+          {list.map((j) => <JobCard key={j.id} j={j} stat={stats.data?.get(j.id)} canWrite={canWrite} notes={noteOn ? hits.get(j.id) : undefined} noteQuery={dn} />)}
         </div>
       )}
       <Modal open={jd} onClose={() => setJd(false)} title="Submit a job description" wide><SubmitJD onDone={() => setJd(false)} /></Modal>

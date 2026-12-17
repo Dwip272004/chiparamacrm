@@ -150,6 +150,15 @@ function locationOptions() {
   candidates.forEach((c) => { const p = locOf(c).split(', ').filter(Boolean); p.forEach((_, i) => { const l = p.slice(i).join(', '); m.set(l, (m.get(l) ?? 0) + 1) }) })
   return [...m].sort((a, b) => b[1] - a[1]).map(([label, n]) => ({ label, n }))
 }
+const plain = (h: string) => h.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim()
+function noteHits(q: string | null | undefined, pick: (candidateId: string | null, jobId: string | null) => boolean) {
+  const words = (q ?? '').toLowerCase().split(/\s+/).filter(Boolean)
+  const all = [
+    ...notes.map((n) => ({ c: n.candidate_id, j: n.job_id, source: 'Note', body: plain(n.description), at: n.created_at })),
+    ...outreach.filter((o) => o.call_notes).map((o) => { const jc = jobCands.find((x) => x.id === o.job_candidate_id); return { c: jc?.candidate_id ?? null, j: jc?.job_id ?? null, source: 'Call note', body: o.call_notes as string, at: o.last_called_at } }),
+  ]
+  return all.filter((x) => pick(x.c, x.j) && words.every((w) => x.body.toLowerCase().includes(w))).map(({ c, source, body, at }) => ({ c, source, body, at }))
+}
 function search(a: any) {
   const q = (a.p_q ?? '').toLowerCase().split(/\s+/).filter(Boolean)
   const csv = (s?: string) => (s ?? '').split(',').map((x) => x.trim().toLowerCase()).filter(Boolean)
@@ -165,6 +174,8 @@ function search(a: any) {
     if (a.p_contact === 'partial' && e === p) return false
     if (a.p_contact === 'none' && (e || p)) return false
     for (const [k, f] of [['p_has_email', e], ['p_has_phone', p], ['p_has_skills', c.skills.length > 0], ['p_has_resume', c.has_resume], ['p_has_linkedin', c.has_linkedin]] as const) { if (a[k] === 'with' && !f) return false; if (a[k] === 'without' && f) return false }
+    if (a.p_note_q && !noteHits(a.p_note_q, (id) => id === c.id).length) return false
+    if (a.p_has_note && (a.p_has_note === 'with') !== noteHits(null, (id) => id === c.id).length > 0) return false
     if (a.p_stage && !jobCands.some((j) => j.candidate_id === c.id && j.stage_name.toLowerCase() === a.p_stage.toLowerCase())) return false
     if (a.p_place && !a.p_place.toLowerCase().split('|').some((t: string) => { const l = locOf(c).toLowerCase(); return l === t || l.endsWith(', ' + t) || (c.city ?? '').toLowerCase() === t })) return false
     if (a.p_tag && !((c as any).tags ?? ['RecruitCRM']).includes(a.p_tag)) return false
@@ -173,6 +184,7 @@ function search(a: any) {
     return true
   }).sort((x, y) => +new Date(y.rc_updated_at) - +new Date(x.rc_updated_at))
   const total = rows.length; rows = rows.slice(a.p_offset ?? 0, (a.p_offset ?? 0) + (a.p_limit ?? 50))
+  if (a.p_note_q || a.p_has_note === 'with') rows = rows.map((c) => ({ ...c, note_hits: noteHits(a.p_note_q, (id) => id === c.id) }))
   return { total, rows }
 }
 const topBy = (f: (c: any) => string[], n: number, key: string) => { const m = new Map<string, number>(); candidates.forEach((c) => new Set(f(c)).forEach((v) => m.set(v, (m.get(v) ?? 0) + 1))); return [...m].sort((a, b) => b[1] - a[1]).slice(0, n).map(([k, v]) => ({ [key]: k, n: v })) }
@@ -190,6 +202,7 @@ const rpcs: Record<string, (a: any) => any> = {
     return n
   },
   location_options: locationOptions,
+  job_note_hits: (a) => jobs.map((j) => ({ job_id: j.id, notes: noteHits(a.p_q, (_, id) => id === j.id).map((n) => ({ ...n, who: candidates.find((c) => c.id === n.c)?.full_name })) })).filter((x) => x.notes.length),
   candidate_tags: () => [{ tag: 'RecruitCRM', n: candidates.length }],
   dashboard: () => ({
     candidates: 12480, open_jobs: jobs.filter((j) => j.status === 'Open').length, my_open_tasks: tasks.length, my_overdue: 2, my_due_today: 1, pending_push: 3, last_sync: iso(8 * 60_000),

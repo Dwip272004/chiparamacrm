@@ -1,10 +1,11 @@
 import { Link } from 'react-router-dom'
 import { AlertTriangle, Briefcase, CalendarClock, GraduationCap, MapPin, Wallet } from 'lucide-react'
-import type { Job } from '../lib/types'
+import type { Job, NoteHit } from '../lib/types'
 import type { JobStat } from '../lib/api'
 import { ago, cx, isOpenStatus, place } from '../lib/util'
 import { Avatar, Badge, SyncBadge } from './ui'
 import { PRIORITIES, PriorityPicker, asPriority } from './Priority'
+import { NoteHits } from './Notes'
 
 const tone = (s?: string | null) => (isOpenStatus(s) ? 'green' : /hold|pending/i.test(s ?? '') ? 'amber' : 'slate') as 'green' | 'amber' | 'slate'
 const PALETTE = ['#6366f1', '#0ea5e9', '#10b981', '#f59e0b', '#ec4899', '#8b5cf6', '#14b8a6', '#f97316']
@@ -20,7 +21,7 @@ function Stat({ n, label, tone: t = 'slate', sub }: { n: number | string; label:
   return <div className="min-w-0 rounded-lg bg-slate-50 px-3 py-2"><div className={cx('text-lg font-semibold leading-tight tabular-nums', c)}>{n}{sub && <span className="ml-0.5 text-xs font-medium text-slate-400">{sub}</span>}</div><div className="truncate text-[11px] text-slate-500">{label}</div></div>
 }
 
-export default function JobCard({ j, stat, canWrite }: { j: Job; stat?: JobStat; canWrite: boolean }) {
+export default function JobCard({ j, stat, canWrite, notes, noteQuery = '' }: { j: Job; stat?: JobStat; canWrite: boolean; notes?: NoteHit[]; noteQuery?: string }) {
   const open = isOpenStatus(j.status)
   const total = stat?.total ?? 0
   const sum = (re: RegExp) => (stat?.stages ?? []).filter((s) => re.test(s.name)).reduce((a, s) => a + s.n, 0)
@@ -72,6 +73,8 @@ export default function JobCard({ j, stat, canWrite }: { j: Job; stat?: JobStat;
           </div>
         </div>
       )}
+
+      <NoteHits hits={notes} query={noteQuery} className="mt-3" />
 
       {!!flags.length && <div className="mt-3 flex flex-wrap gap-1.5">{flags.map((f) => <Badge key={f.text} tone={f.tone}><AlertTriangle className="h-3 w-3" />{f.text}</Badge>)}</div>}
 
