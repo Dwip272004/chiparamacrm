@@ -141,7 +141,7 @@ export default function Candidates() {
       {sel.size > 0 && (
         <div className="fixed bottom-6 left-1/2 z-30 flex -translate-x-1/2 animate-pop items-center gap-3 rounded-2xl bg-slate-900 py-2.5 pl-5 pr-3 text-sm text-slate-50 shadow-pop dark:bg-slate-200 dark:text-slate-900">
           <span><b className="font-semibold">{sel.size}</b> selected</span>
-          {canWrite && <Button size="sm" onClick={() => setPick('add')}>Add to job…</Button>}
+          {canWrite && <Button size="sm" onClick={() => setPick('add')}>Add to jobs…</Button>}
           {canWrite && <Button size="sm" onClick={() => setPick('call')}><Phone className="h-3.5 w-3.5" />Add and call now…</Button>}
           <button className="rounded-lg p-1.5 text-slate-400 hover:bg-white/10" title="Clear selection" onClick={() => setSel(new Set())}><X className="h-4 w-4" /></button>
         </div>

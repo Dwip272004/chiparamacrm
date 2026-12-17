@@ -7,6 +7,7 @@ import { useAuth } from '../lib/auth'
 import { supabase, unwrap } from '../lib/supabase'
 import { CALL_OUTCOMES, CHANNELS, callBucket, claimOf, fmtDateTime, isWaiting, sortForCalling, statusMeta, type CallRow } from '../lib/calling'
 import { cx } from '../lib/util'
+import PersonJobs from '../components/PersonJobs'
 import HotStar from '../components/HotStar'
 import { Avatar, Badge, Button, Card, Empty, Spinner, Textarea, Input, useToast } from '../components/ui'
 import { RichText } from '../components/Rich'
@@ -208,7 +209,7 @@ function Profile({ row, pos, total, upNext, nextId, prevId, onGo, onSaved }: { r
           </Card>
         </div>
 
-        <aside className="space-y-5 lg:sticky lg:top-6 lg:self-start">
+        <aside className="space-y-5 scroll-thin lg:sticky lg:top-6 lg:max-h-[calc(100vh-7rem)] lg:self-start lg:overflow-y-auto">
           <Card className="p-5">
             <h3 className="mb-3 text-sm font-semibold text-slate-900">How did the call go?</h3>
             <div className="grid grid-cols-2 gap-2">
@@ -231,6 +232,7 @@ function Profile({ row, pos, total, upNext, nextId, prevId, onGo, onSaved }: { r
             {holding && <Button variant="ghost" className="mt-1 w-full" onClick={() => void release(() => (nextId ? onGo(nextId) : navigate('/calling')))}>Release without calling</Button>}
             <p className="mt-3 text-[11px] leading-relaxed text-slate-400">Shortcuts: 1–8 pick an outcome · Ctrl/⌘ + Enter saves &amp; moves on. The time of the call is recorded automatically.</p>
           </Card>
+          <PersonJobs candidateId={c.id} currentId={row.job_candidate_id} />
           {upNext.length > 0 && (
             <Card className="p-5"><h3 className="mb-2 text-sm font-semibold text-slate-900">Up next</h3>
               {upNext.map((r) => <button key={r.job_candidate_id} onClick={() => onGo(r.job_candidate_id)} className="-mx-2 flex w-[calc(100%+1rem)] items-center justify-between gap-2 rounded-lg px-2 py-2 text-left hover:bg-slate-50"><span className="truncate text-sm font-medium text-slate-800">{r.job_candidates.candidates.full_name}</span><span className="truncate text-xs text-slate-400">{r.job_candidates.candidates.current_organization}</span></button>)}

@@ -1,8 +1,8 @@
 import { useState } from 'react'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Phone, Search } from 'lucide-react'
 import { useCandidateSearch, useJobs, useRpc } from '../lib/api'
-import { useDebounced, place, isOpenStatus } from '../lib/util'
+import { cx, useDebounced, place, isOpenStatus } from '../lib/util'
 import { useAuth } from '../lib/auth'
 import { supabase, unwrap } from '../lib/supabase'
 import { fetchListings, readiness, useGoCall, type Readiness } from '../lib/listings'
@@ -34,67 +34,96 @@ export function AddCandidatesModal({ jobId, onClose }: { jobId: string; onClose:
   )
 }
 
-// Add selected candidates to a job (pick a job) - used on the candidate list, profile and call button.
-// With callNow, the call screen opens on the first of them as soon as they are added.
-export function PickJobModal({ candidateIds, callNow, onClose, onDone }: { candidateIds: string[]; callNow?: boolean; onClose: () => void; onDone?: () => void }) {
-  const jobs = useJobs(); const [q, setQ] = useState('')
+// Add selected candidates to one or more jobs - used on the candidate list, profile, call button and call screen.
+// Each job gets its own pipeline entry and calling-list row, so they move independently.
+// With callNow, the call screen opens once they are added. With claim, the new rows are held for this caller.
+export function PickJobModal({ candidateIds, callNow, claim, onClose, onDone }: { candidateIds: string[]; callNow?: boolean; claim?: boolean; onClose: () => void; onDone?: () => void }) {
+  const jobs = useJobs(); const [q, setQ] = useState(''); const [chosen, setChosen] = useState<Set<string>>(new Set())
   const { isAdmin, member } = useAuth(); const goCall = useGoCall(); const toast = useToast(); const qc = useQueryClient()
-  const [result, setResult] = useState<null | { jobId: string; job: string; added: number; already: number; ready: string[]; count: Record<Readiness, number> }>(null)
+  // for one person, show the jobs they are already on
+  const one = candidateIds.length === 1
+  const current = useQuery({ queryKey: ['cand-jobs', candidateIds[0], 'pick'], enabled: one, queryFn: () => fetchListings(candidateIds) })
+  const on = new Set(one ? (current.data ?? []).map((l) => l.job_id) : [])
+  interface Result { jobId: string; job: string; added: number; already: number; ready: string[]; count: Record<Readiness, number> }
+  const [results, setResults] = useState<Result[] | null>(null)
+  const addTo = async (j: { id: string; name: string }): Promise<Result> => {
+    const already = (await fetchListings(candidateIds, j.id)).length
+    const added = await unwrap<number>(supabase.rpc('assign_candidates', { p_job: j.id, p_candidates: candidateIds }))
+    // keep the order the people were ticked in
+    const after = await fetchListings(candidateIds, j.id)
+    const count: Record<Readiness, number> = { ready: 0, unlisted: 0, no_phone: 0, taken: 0, later: 0, done: 0 }
+    const ready: string[] = []
+    for (const id of candidateIds) {
+      const l = after.find((x) => x.candidate_id === id); if (!l) continue
+      const r = readiness(l, member?.user_id, isAdmin); count[r]++
+      if (r === 'ready') ready.push(l.id)
+      if (claim && !isAdmin && (r === 'ready' || r === 'no_phone')) await unwrap(supabase.rpc('claim_call', { p_id: l.id }))
+    }
+    return { jobId: j.id, job: j.name, added, already, ready, count }
+  }
   const assign = useMutation({
-    mutationFn: async (j: { id: string; name: string }) => {
-      const already = (await fetchListings(candidateIds, j.id)).length
-      const added = await unwrap<number>(supabase.rpc('assign_candidates', { p_job: j.id, p_candidates: candidateIds }))
-      // keep the order the people were ticked in
-      const after = await fetchListings(candidateIds, j.id)
-      const count: Record<Readiness, number> = { ready: 0, unlisted: 0, no_phone: 0, taken: 0, later: 0, done: 0 }
-      const ready: string[] = []
-      for (const id of candidateIds) {
-        const l = after.find((x) => x.candidate_id === id); if (!l) continue
-        const r = readiness(l, member?.user_id, isAdmin); count[r]++
-        if (r === 'ready') ready.push(l.id)
-      }
-      return { jobId: j.id, job: j.name, added, already, ready, count }
+    mutationFn: async (list: { id: string; name: string }[]) => {
+      const out: Result[] = []
+      for (const j of list) out.push(await addTo(j))
+      return out
     },
-    onSuccess: (r) => {
-      for (const k of ['cands', 'cand', 'cand-assign', 'board', 'jobs', 'job', 'dashboard', 'job-stats', 'job-outreach', 'call-list']) void qc.invalidateQueries({ queryKey: [k] })
+    onSuccess: (rs) => {
       onDone?.()
-      if (callNow && r.ready.length) { onClose(); goCall(r.ready, r.jobId) } else setResult(r)
+      const first = rs.find((r) => r.ready.length)
+      if (callNow && first) { if (rs.length > 1) toast(`Added to ${rs.length} jobs. Calling about ${first.job}.`); onClose(); goCall(first.ready, first.jobId) } else setResults(rs)
     },
     onError: (e: Error) => toast(e.message, 'err'),
+    // also after a failure part-way, so the screens show what did get added
+    onSettled: () => { for (const k of ['cands', 'cand', 'cand-assign', 'cand-jobs', 'board', 'jobs', 'job', 'dashboard', 'job-stats', 'job-outreach', 'call-list']) void qc.invalidateQueries({ queryKey: [k] }) },
   })
-  const list = (jobs.data ?? []).filter((j) => isOpenStatus(j.status ?? 'open') && j.name.toLowerCase().includes(q.toLowerCase()))
+  const open = (jobs.data ?? []).filter((j) => isOpenStatus(j.status ?? 'open'))
+  const list = open.filter((j) => j.name.toLowerCase().includes(q.toLowerCase()))
+  const toggle = (id: string) => setChosen((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n })
   const people = (n: number) => `${n} ${n === 1 ? 'person' : 'people'}`
 
-  if (result) {
-    const lines: [number, string][] = [
-      [result.already, 'already on this job'],
-      [result.count.no_phone, 'with no phone number'],
-      [result.count.unlisted, 'not put on the calling list (marked do not call, or the job is not taking calls)'],
-      [result.count.taken, 'being handled by a colleague'],
-      [result.count.later, 'with a callback booked for later'],
-      [result.count.done, 'already called and closed'],
-    ]
-    return (
-      <Modal open onClose={onClose} title={result.job}>
-        <p className="text-sm text-slate-700"><b className="font-semibold">{result.added}</b> added to the job. <b className="font-semibold text-emerald-700">{result.ready.length}</b> ready to call.</p>
-        <ul className="mt-2 space-y-1 text-sm text-slate-500">{lines.filter(([n]) => n > 0).map(([n, t]) => <li key={t}>{people(n)} {t}</li>)}</ul>
-        <div className="mt-5 flex justify-end gap-2"><Button variant="secondary" onClick={onClose}>Done</Button>
-          {result.ready.length > 0 && <Button onClick={() => { onClose(); goCall(result.ready, result.jobId) }}><Phone className="h-4 w-4" />Start calling</Button>}</div>
-      </Modal>
-    )
-  }
+  if (results) return (
+    <Modal open onClose={onClose} title={results.length > 1 ? `Added to ${results.length} jobs` : results[0].job}>
+      <div className="space-y-4">
+        {results.map((r) => {
+          const lines: [number, string][] = [
+            [r.already, 'already on this job'],
+            [r.count.no_phone, 'with no phone number'],
+            [r.count.unlisted, 'not put on the calling list (marked do not call, or the job is not taking calls)'],
+            [r.count.taken, 'being handled by a colleague'],
+            [r.count.later, 'with a callback booked for later'],
+            [r.count.done, 'already called and closed'],
+          ]
+          return (
+            <div key={r.jobId}>
+              {results.length > 1 && <div className="text-sm font-semibold text-slate-900">{r.job}</div>}
+              <p className="text-sm text-slate-700"><b className="font-semibold">{r.added}</b> added to the job. <b className="font-semibold text-emerald-700">{r.ready.length}</b> ready to call.</p>
+              <ul className="mt-1 space-y-1 text-sm text-slate-500">{lines.filter(([n]) => n > 0).map(([n, t]) => <li key={t}>{people(n)} {t}</li>)}</ul>
+              {r.ready.length > 0 && <Button size="sm" variant="secondary" className="mt-2" onClick={() => { onClose(); goCall(r.ready, r.jobId) }}><Phone className="h-3.5 w-3.5" />Start calling</Button>}
+            </div>)
+        })}
+      </div>
+      <div className="mt-5 flex justify-end"><Button onClick={onClose}>Done</Button></div>
+    </Modal>
+  )
   const n = candidateIds.length
+  const picked = open.filter((j) => chosen.has(j.id))
   return (
-    <Modal open onClose={onClose} title={callNow ? `Call ${people(n)} about which job?` : `Add ${n} candidate${n > 1 ? 's' : ''} to a job`}>
+    <Modal open onClose={onClose} title={callNow ? `Call ${people(n)} about which jobs?` : `Add ${n} candidate${n > 1 ? 's' : ''} to jobs`}>
       <Input autoFocus placeholder="Filter open jobs…" value={q} onChange={(e) => setQ(e.target.value)} className="mb-3" />
       <div className="max-h-[50vh] overflow-auto scroll-thin rounded-lg border border-slate-200">
         {jobs.isLoading ? <Spinner /> : list.map((j) => (
-          <button key={j.id} disabled={assign.isPending} onClick={() => assign.mutate({ id: j.id, name: j.name })} className="flex w-full items-center justify-between border-b border-slate-100 px-3 py-2.5 text-left last:border-0 hover:bg-brand-50">
-            <div><div className="text-sm font-medium text-slate-800">{j.name}</div><div className="text-xs text-slate-500">{[j.company_name, place(j)].filter(Boolean).join(' · ')}</div></div>
-            <Badge tone="brand">{j.job_candidates?.[0]?.count ?? 0} in pipeline</Badge>
-          </button>
+          <label key={j.id} className={cx('flex items-center gap-3 border-b border-slate-100 px-3 py-2.5 last:border-0', on.has(j.id) ? 'opacity-60' : 'cursor-pointer hover:bg-brand-50')}>
+            <input type="checkbox" disabled={on.has(j.id) || assign.isPending} checked={on.has(j.id) || chosen.has(j.id)} onChange={() => toggle(j.id)} className="h-4 w-4 rounded accent-[#4f46e5]" />
+            <div className="min-w-0 flex-1"><div className="text-sm font-medium text-slate-800">{j.name}</div><div className="text-xs text-slate-500">{[j.company_name, place(j)].filter(Boolean).join(' · ')}</div></div>
+            {on.has(j.id) ? <Badge>Already on it</Badge> : <Badge tone="brand">{j.job_candidates?.[0]?.count ?? 0} in pipeline</Badge>}
+          </label>
         ))}
         {!jobs.isLoading && !list.length && <div className="p-6 text-center text-sm text-slate-500">No open jobs match.</div>}
+      </div>
+      <div className="mt-4 flex items-center justify-between gap-3">
+        <span className="text-xs text-slate-500">You can tick more than one job.</span>
+        <div className="flex gap-2"><Button variant="secondary" onClick={onClose}>Cancel</Button>
+          <Button disabled={!picked.length} loading={assign.isPending} onClick={() => assign.mutate(picked.map((j) => ({ id: j.id, name: j.name })))}>{picked.length > 1 ? `Add to ${picked.length} jobs` : 'Add to job'}</Button></div>
       </div>
     </Modal>
   )

@@ -1,12 +1,13 @@
 import { useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
-import { Lock, Phone, Play, Search, Trash2 } from 'lucide-react'
+import { Lock, Phone, Play, Plus, Search, Trash2 } from 'lucide-react'
 import { useCallList, useJobs, useMembers, useRpc } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { callBucket, claimOf, fmtDateTime, isWaiting, sortForCalling, statusMeta, type CallRow } from '../lib/calling'
 import { cx, isOpenStatus, isPendingStatus } from '../lib/util'
 import HotStar from '../components/HotStar'
+import { PickJobModal } from '../components/AssignModal'
 import { Avatar, Badge, Button, Card, Empty, Input, Modal, PageHeader, Segmented, Select, Spinner, useToast } from '../components/ui'
 
 export const CallBadge = ({ status }: { status: string }) => { const m = statusMeta('call', status); return <Badge tone={m?.tone ?? 'slate'} dot>{m?.label ?? status}</Badge> }
@@ -14,7 +15,7 @@ export const CallBadge = ({ status }: { status: string }) => { const m = statusM
 type View = 'queue' | 'mine' | 'taken' | 'done' | 'all'
 
 export default function Calling() {
-  const { isAdmin, member } = useAuth(); const navigate = useNavigate(); const qc = useQueryClient(); const toast = useToast()
+  const { isAdmin, member, canWrite } = useAuth(); const [addFor, setAddFor] = useState<string | null>(null); const navigate = useNavigate(); const qc = useQueryClient(); const toast = useToast()
   const me = member?.user_id
   const list = useCallList(); const members = useMembers()
   const [view, setView] = useState<View>('queue')
@@ -131,13 +132,14 @@ export default function Calling() {
                   <td className="pr-4 tabular-nums text-slate-600">{r.call_attempts}</td>
                   <td className="whitespace-nowrap pr-4 text-xs text-slate-500">{r.last_called_at ? fmtDateTime(r.last_called_at) : '—'}</td>
                   <td className="pr-4 text-xs">{cl === 'free' ? <Badge tone="green">Available</Badge> : cl === 'mine' ? <Badge tone="brand">You</Badge> : <span className="font-medium text-slate-700">{name(r.call_assigned_to)}</span>}</td>
-                  <td />
+                  <td className="pr-3 text-right" onClick={(e) => e.stopPropagation()}>{canWrite && !locked && <Button size="sm" variant="ghost" className="whitespace-nowrap" title="Assign to other jobs" onClick={() => setAddFor(c.id)}><Plus className="h-3.5 w-3.5" />Job</Button>}</td>
                 </tr>) })}
             </tbody>
           </table>
         )}
         {visible.length > limit && <div className="border-t border-slate-100 p-3 text-center"><Button size="sm" variant="ghost" onClick={() => setLimit(limit + 200)}>Show more ({visible.length - limit} left)</Button></div>}
       </Card>
+      {addFor && <PickJobModal candidateIds={[addFor]} onClose={() => setAddFor(null)} />}
       {delLot && <DeleteLot lot={delLot} onClose={() => setDelLot(null)} onDone={() => { setDelLot(null); setLot(''); void qc.invalidateQueries({ queryKey: ['call-list'] }) }} />}
     </div>
   )
