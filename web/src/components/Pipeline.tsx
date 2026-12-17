@@ -81,7 +81,7 @@ export default function Pipeline({ jobId, stages, rows, loading, canWrite, onOpe
       .catch(() => qc.invalidateQueries({ queryKey: ['board', jobId] }))
     setSel(new Set())
   }
-  const nextOf = (id: string | null) => { const i = order.get(id ?? ''); return i == null ? stages[0] : stages[i + 1] }
+  const nextOf = (id: string | null) => { const i = order.get(id ?? ''); if (i == null) return stages[0]; if (/^(closed|rejected|absconding)$/i.test(name(id))) return undefined; const n = stages[i + 1]; return n && !/^(rejected|absconding)$/i.test(n.name) ? n : undefined }
   const toggle = (id: string) => setSel((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n })
 
   const CallState = ({ r }: { r: BoardRow }) => {

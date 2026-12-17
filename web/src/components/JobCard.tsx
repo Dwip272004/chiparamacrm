@@ -9,7 +9,7 @@ import { NoteHits } from './Notes'
 
 const tone = (s?: string | null) => (isOpenStatus(s) ? 'green' : /hold|pending/i.test(s ?? '') ? 'amber' : 'slate') as 'green' | 'amber' | 'slate'
 const PALETTE = ['#6366f1', '#0ea5e9', '#10b981', '#f59e0b', '#ec4899', '#8b5cf6', '#14b8a6', '#f97316']
-const KNOWN: [RegExp, string][] = [[/appl|new|sourc/i, '#6366f1'], [/screen|shortlist|submit/i, '#0ea5e9'], [/interview/i, '#10b981'], [/offer/i, '#f59e0b'], [/hire|placed|join|onboard/i, '#ec4899'], [/reject|drop|declin/i, '#94a3b8']]
+const KNOWN: [RegExp, string][] = [[/assign|appl|new|sourc/i, '#6366f1'], [/discussion/i, '#0ea5e9'], [/interviewed/i, '#14b8a6'], [/interview/i, '#10b981'], [/approval|waiting/i, '#f59e0b'], [/closed/i, '#ec4899'], [/absconding/i, '#ef4444'], [/reject|drop|declin/i, '#94a3b8']]
 export const stageColor = (name: string) => KNOWN.find(([r]) => r.test(name))?.[1] ?? PALETTE[[...name].reduce((a, c) => a + c.charCodeAt(0), 0) % PALETTE.length]
 
 const compact = (n?: number | null) => (n ? new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(n) : null)
@@ -25,7 +25,7 @@ export default function JobCard({ j, stat, canWrite, notes, noteQuery = '' }: { 
   const open = isOpenStatus(j.status)
   const total = stat?.total ?? 0
   const sum = (re: RegExp) => (stat?.stages ?? []).filter((s) => re.test(s.name)).reduce((a, s) => a + s.n, 0)
-  const interviewing = sum(/interview/i), offers = sum(/offer/i), placed = sum(/hire|placed|join|onboard/i)
+  const interviewing = sum(/^interviewing/i), waiting = sum(/approval/i), closed = sum(/^closed/i)
   const age = daysSince(j.open_date ?? j.rc_created_at ?? j.created_at)
   const idle = daysSince(stat?.last_move)
   const flags: { tone: 'red' | 'amber'; text: string }[] = []
@@ -59,8 +59,8 @@ export default function JobCard({ j, stat, canWrite, notes, noteQuery = '' }: { 
       <div className="mt-4 grid grid-cols-4 gap-2">
         <Stat n={total} label="In pipeline" tone={total ? 'brand' : 'slate'} />
         <Stat n={interviewing} label="Interviewing" tone={interviewing ? 'green' : 'slate'} />
-        <Stat n={offers} label="Offers" tone={offers ? 'amber' : 'slate'} />
-        <Stat n={placed} sub={j.openings ? `/${j.openings}` : undefined} label={j.openings ? 'Placed / openings' : 'Placed'} tone={placed ? 'green' : 'slate'} />
+        <Stat n={waiting} label="Awaiting approval" tone={waiting ? 'amber' : 'slate'} />
+        <Stat n={closed} sub={j.openings ? `/${j.openings}` : undefined} label={j.openings ? 'Closed / openings' : 'Closed'} tone={closed ? 'green' : 'slate'} />
       </div>
 
       {total > 0 && (

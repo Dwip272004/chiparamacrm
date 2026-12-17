@@ -13,7 +13,7 @@ export interface Apply { prio?: string; pipe?: string; mode?: string; client?: s
 
 const isOpen = (j: J) => isOpenStatus(j.status)
 const daysSince = (d?: string | null) => (d ? Math.max(0, Math.floor((Date.now() - new Date(d).getTime()) / 86400_000)) : null)
-const PLACED = /hire|placed|join|onboard/i
+const PLACED = /^closed/i
 const PRIO_COLOR: Record<string, string> = { urgent: '#ef4444', high: '#f97316', normal: '#38bdf8', low: '#94a3b8' }
 
 function Tile({ icon, n, label, sub, tone = 'brand' }: { icon: ReactNode; n: ReactNode; label: string; sub?: string; tone?: 'brand' | 'green' | 'amber' | 'red' | 'violet' | 'sky' }) {
@@ -62,8 +62,8 @@ export default function JobMetrics({ all, filtered, stats, filtersOn, onApply }:
     jobs.forEach((j) => (st(j)?.stages ?? []).forEach((s, i) => {
       if (PLACED.test(s.name)) placed += s.n
       if (!isOpen(j)) return
-      if (/interview/i.test(s.name)) interviewing += s.n
-      if (/offer/i.test(s.name)) offers += s.n
+      if (/^interviewing/i.test(s.name)) interviewing += s.n
+      if (/approval/i.test(s.name)) offers += s.n
       const cur = stageMap.get(s.name); stageMap.set(s.name, { n: (cur?.n ?? 0) + s.n, ord: Math.min(cur?.ord ?? 99, i) })
     }))
     open.forEach((j) => { stuck += st(j)?.stale ?? 0 })
@@ -107,8 +107,8 @@ export default function JobMetrics({ all, filtered, stats, filtersOn, onApply }:
         <Tile icon={<Briefcase className="h-[18px] w-[18px]" />} n={m.open.length} label="Open jobs" sub={`${m.closed} closed`} />
         <Tile icon={<Target className="h-[18px] w-[18px]" />} n={m.openings} label="Openings to fill" tone="violet" sub="across open jobs" />
         <Tile icon={<Users className="h-[18px] w-[18px]" />} n={m.openCands.toLocaleString()} label="In open pipelines" tone="sky" sub={m.open.length ? `${(m.openCands / m.open.length).toFixed(1)} per job` : undefined} />
-        <Tile icon={<TrendingUp className="h-[18px] w-[18px]" />} n={m.interviewing} label="Interviewing" tone="green" sub={`${m.offers} at offer stage`} />
-        <Tile icon={<CheckCircle2 className="h-[18px] w-[18px]" />} n={m.placed} label="Placed" tone="green" sub={m.totalOpenings ? `${m.fill}% of ${m.totalOpenings} openings` : undefined} />
+        <Tile icon={<TrendingUp className="h-[18px] w-[18px]" />} n={m.interviewing} label="Interviewing" tone="green" sub={`${m.offers} awaiting approval`} />
+        <Tile icon={<CheckCircle2 className="h-[18px] w-[18px]" />} n={m.placed} label="Closed" tone="green" sub={m.totalOpenings ? `${m.fill}% of ${m.totalOpenings} openings` : undefined} />
         <Tile icon={<AlertTriangle className="h-[18px] w-[18px]" />} n={m.attention.length} label="Need attention" tone={m.attention.length ? 'red' : 'green'} sub={m.attention.length ? 'see list below' : 'all healthy'} />
       </div>
 

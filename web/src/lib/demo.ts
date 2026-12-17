@@ -48,7 +48,7 @@ const candidates: any[] = Array.from({ length: 64 }, (_, i) => {
 candidates.forEach((c) => { c.has_resume = !!c.raw.resume; c.has_linkedin = !!c.linkedin_url })
 
 const pipeline = 'p-1'
-const stages = ['Applied', 'Screening', 'Interview', 'Offer', 'Hired'].map((name, i) => ({ id: uid('s', i + 1), pipeline_id: pipeline, name, sort_order: i, rc_stage_id: String(i) }))
+const stages = ['Assigned', 'In discussion', 'Interviewing', 'Interviewed', 'Waiting for approval', 'Closed', 'Rejected', 'Absconding'].map((name, i) => ({ id: uid('s', i + 1), pipeline_id: pipeline, name, sort_order: i, rc_stage_id: String(i) }))
 const jobs: any[] = [
   ['Senior Java Developer', 'Northwind Labs', 'Pune', 'Open', ['Java', 'Spring Boot', 'Kafka']], ['Product Designer', 'Lumen Co', 'Mumbai', 'Open', ['Figma', 'UX Research']],
   ['QA Automation Lead', 'Brightpath', 'Chennai', 'Open', ['Selenium', 'Cypress']], ['Data Analyst', 'Fieldwork', 'Hyderabad', 'Open', ['SQL', 'Tableau']],
@@ -196,7 +196,7 @@ const rpcs: Record<string, (a: any) => any> = {
     for (const c of a.p_candidates as string[]) {
       if (jobCands.some((j) => j.job_id === a.p_job && j.candidate_id === c)) continue
       const id = uid('jc', 9000 + jobCands.length)
-      jobCands.push({ ...jobCands[0], id, job_id: a.p_job, candidate_id: c, stage_name: 'Applied' })
+      jobCands.push({ ...jobCands[0], id, job_id: a.p_job, candidate_id: c, stage_name: 'Assigned' })
       outreach.push({ ...outreach[0], job_candidate_id: id, call_status: 'not_called', call_assigned_to: null, call_attempts: 0, last_called_at: null, call_notes: null, callback_at: null }); n++
     }
     return n
