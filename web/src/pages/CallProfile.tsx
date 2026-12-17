@@ -99,7 +99,7 @@ function Profile({ row, pos, total, upNext, nextId, prevId, onGo, onSaved }: { r
     setError('')
     try {
       await log.mutateAsync({ status, note, callback: later ? new Date(callback).toISOString() : null })
-      await qc.invalidateQueries({ queryKey: ['call-list'] }); void qc.invalidateQueries({ queryKey: ['outreach-activity'] }); void qc.invalidateQueries({ queryKey: ['dashboard'] })
+      await qc.invalidateQueries({ queryKey: ['call-list'] }); void qc.invalidateQueries({ queryKey: ['outreach-activity'] }); for (const k of ['board', 'notes']) void qc.invalidateQueries({ queryKey: [k] }); void qc.invalidateQueries({ queryKey: ['dashboard'] })
       onSaved(row.job_candidate_id); setNote(''); toast('Call saved')
       if (andNext) { if (nextId) onGo(nextId); else setFinished(true) }
     } catch (e) { setError((e as Error).message) }

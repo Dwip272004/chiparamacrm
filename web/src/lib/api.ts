@@ -69,10 +69,18 @@ export const useJobs = () => useQuery({
   queryFn: () => unwrap<(Job & { job_candidates: { count: number }[] })[]>(supabase.from('jobs').select('*, job_candidates(count)').order('rc_updated_at', { ascending: false, nullsFirst: false }).limit(1000)),
 })
 export const useJob = (id?: string) => useQuery({ queryKey: keys.job(id ?? ''), enabled: !!id, queryFn: () => unwrap<Job>(supabase.from('jobs').select('*').eq('id', id!).single()) })
-export interface BoardRow extends JobCandidate { candidates: CandidateRow & { tags?: string[] | null } }
+export interface BoardRow extends JobCandidate {
+  candidates: CandidateRow & { tags?: string[] | null }
+  outreach?: { call_status: string; sms_status: string; email_status: string; linkedin_status: string } | null
+}
+/** every note on the people in one job */
+export const useJobPeopleNotes = (jobId: string) => useQuery({
+  queryKey: ['notes', 'job-people', jobId],
+  queryFn: () => unwrap<{ candidate_id: string; notes: NoteHit[] }[]>(supabase.rpc('job_people_notes', { p_job: jobId })),
+})
 export const useBoard = (jobId?: string) => useQuery({
   queryKey: ['board', jobId], enabled: !!jobId,
-  queryFn: () => unwrap<BoardRow[]>(supabase.from('job_candidates').select('*, candidates(id,full_name,email,phone,current_position,current_organization,city,state,country,skills,experience_years,rc_updated_at,sync_status,off_limit,tags)').eq('job_id', jobId!).limit(2000)),
+  queryFn: () => unwrap<BoardRow[]>(supabase.from('job_candidates').select('*, candidates(id,full_name,email,phone,current_position,current_organization,city,state,country,skills,experience_years,rc_updated_at,sync_status,off_limit,tags), outreach(call_status,sms_status,email_status,linkedin_status)').eq('job_id', jobId!).limit(2000)),
 })
 export interface JobStat { job_id: string; total: number; last_move: string | null; stale: number; stages: { name: string; n: number }[]; people: { id: string; name: string }[] }
 export const useJobStats = () => useQuery({

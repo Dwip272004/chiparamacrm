@@ -1,8 +1,10 @@
 import { useMemo, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { ArrowRight, LayoutGrid, List, Search, X } from 'lucide-react'
-import { useRpc, type BoardRow } from '../lib/api'
+import { useJobPeopleNotes, useRpc, type BoardRow } from '../lib/api'
 import { ago, cx } from '../lib/util'
+import { statusMeta } from '../lib/calling'
+import { NoteFilter, NoteHits, type NoteMode } from './Notes'
 import type { Stage } from '../lib/types'
 import { Avatar, Badge, Input, Spinner, SyncBadge, Verified, useToast } from './ui'
 import DateFilter, { ANY_DATE, inDateRange, isDateSet, type DateRange } from './DateFilter'
@@ -26,6 +28,13 @@ export default function Pipeline({ jobId, stages, rows, loading, canWrite, onOpe
   const [added, setAdded] = useState(ANY_DATE)
   const [tag, setTag] = useState('')
   const [contact, setContact] = useState<Contact>('All')
+  const [noteMode, setNoteMode] = useState<NoteMode>(''); const [noteQ, setNoteQ] = useState('')
+  const noteRows = useJobPeopleNotes(jobId)
+  const notes = useMemo(() => new Map((noteRows.data ?? []).map((n) => [n.candidate_id, n.notes])), [noteRows.data])
+  const words = noteQ.trim().toLowerCase().split(/\s+/).filter(Boolean)
+  const noteOn = !!noteMode || words.length > 0
+  // the notes that contain every typed word
+  const hitsOf = (candidateId: string) => (notes.get(candidateId) ?? []).filter((n) => words.every((w) => n.body.toLowerCase().includes(w)))
   const [sel, setSel] = useState<Set<string>>(new Set())
   const [dragOver, setDragOver] = useState<string | null>(null)
   const move = useRpc<{ p_job_candidate: string; p_stage: string }>('move_stage', { invalidate: [['board'], ['cand-assign'], ['dashboard'], ['job-stats']] })
@@ -33,22 +42,35 @@ export default function Pipeline({ jobId, stages, rows, loading, canWrite, onOpe
   const name = (id: string | null) => stages.find((s) => s.id === id)?.name ?? 'No stage'
 
   // Date added to this job. Older imports have no assigned date, so fall back to when the record arrived.
-  const dated = useMemo(() => rows.filter((r) => inDateRange(r.assigned_at ?? r.created_at, added) && (!tag || r.candidates.tags?.includes(tag))), [rows, added, tag])
+  const dated = useMemo(() => rows.filter((r) => inDateRange(r.assigned_at ?? r.created_at, added) && (!tag || r.candidates.tags?.includes(tag))
+    && (!noteOn || (noteMode === 'without' ? !notes.has(r.candidate_id) : hitsOf(r.candidate_id).length > 0))), [rows, added, tag, noteMode, noteQ, notes]) // eslint-disable-line react-hooks/exhaustive-deps
   // Counted before the contact filter, so each button shows what picking it would give.
   const contactCounts = useMemo(() => { const m = new Map<Contact, number>([['All', dated.length]]); dated.forEach((r) => { const k = contactOf(r.candidates); m.set(k, (m.get(k) ?? 0) + 1) }); return m }, [dated])
   const narrowed = useMemo(() => (contact === 'All' ? dated : dated.filter((r) => contactOf(r.candidates) === contact)), [dated, contact])
   const counts = useMemo(() => { const m = new Map<string | null, number>(); narrowed.forEach((r) => m.set(r.stage_id, (m.get(r.stage_id) ?? 0) + 1)); return m }, [narrowed])
   // Only tags carried by someone in this job, most common first.
   const tagOptions = useMemo(() => { const m = new Map<string, number>(); rows.forEach((r) => r.candidates.tags?.forEach((x) => m.set(x, (m.get(x) ?? 0) + 1))); return [...m].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])) }, [rows])
-  const filtering = isDateSet(added) || !!tag || contact !== 'All'
+  const filtering = noteOn || isDateSet(added) || !!tag || contact !== 'All'
   // Selected rows that a filter hides must not be moved, so changing one clears the selection.
   const changeAdded = (v: DateRange) => { setAdded(v); setSel(new Set()) }
   const changeTag = (v: string) => { setTag(v); setSel(new Set()) }
   const changeContact = (v: Contact) => { setContact(v); setSel(new Set()) }
+  const changeNoteMode = (v: NoteMode) => { setNoteMode(v); setSel(new Set()) }
+  const changeNoteQ = (v: string) => { setNoteQ(v); setSel(new Set()) }
+  // Order: untouched first, then not yet called but messaged, moved on or noted, then already called.
+  const rank = (r: BoardRow) => {
+    const o = r.outreach
+    if (o && o.call_status !== 'not_called') return 2
+    return Number((!!o && [o.sms_status, o.email_status, o.linkedin_status].some((x) => x !== 'not_started')) || (order.get(r.stage_id ?? '') ?? 0) > 0 || notes.has(r.candidate_id))
+  }
+  const worklist = (a: BoardRow, b: BoardRow) => rank(a) - rank(b)
+    || Number(!a.candidates.phone) - Number(!b.candidates.phone)
+    || (order.get(a.stage_id ?? '') ?? -1) - (order.get(b.stage_id ?? '') ?? -1)
+    || +new Date(b.stage_updated_at ?? 0) - +new Date(a.stage_updated_at ?? 0)
   const t = q.trim().toLowerCase()
   const match = (r: BoardRow) => !t || [r.candidates.full_name, r.candidates.current_position, r.candidates.current_organization, r.candidates.email].some((x) => x?.toLowerCase().includes(t))
   const visible = useMemo(() => narrowed.filter((r) => match(r) && (stage === 'all' || r.stage_id === stage))
-    .sort((a, b) => (order.get(a.stage_id ?? '') ?? -1) - (order.get(b.stage_id ?? '') ?? -1) || +new Date(b.stage_updated_at ?? 0) - +new Date(a.stage_updated_at ?? 0)), [narrowed, stage, t, order]) // eslint-disable-line react-hooks/exhaustive-deps
+    .sort(worklist), [narrowed, stage, t, order, notes]) // eslint-disable-line react-hooks/exhaustive-deps
 
   function moveTo(ids: string[], stageId: string) {
     const todo = rows.filter((r) => ids.includes(r.id) && r.stage_id !== stageId)
@@ -62,6 +84,10 @@ export default function Pipeline({ jobId, stages, rows, loading, canWrite, onOpe
   const nextOf = (id: string | null) => { const i = order.get(id ?? ''); return i == null ? stages[0] : stages[i + 1] }
   const toggle = (id: string) => setSel((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n })
 
+  const CallState = ({ r }: { r: BoardRow }) => {
+    const m = statusMeta('call', r.outreach?.call_status ?? 'not_called')
+    return m ? <Badge tone={m.tone} dot>{m.label}</Badge> : null
+  }
   const StageSelect = ({ r }: { r: BoardRow }) => (
     <select value={r.stage_id ?? ''} disabled={!canWrite} onClick={(e) => e.stopPropagation()} onChange={(e) => moveTo([r.id], e.target.value)}
       className="h-8 max-w-[10rem] rounded-lg border border-slate-200 bg-white py-0 pl-2.5 pr-7 text-xs font-medium text-slate-700 shadow-card hover:border-slate-300 focus:border-brand-500 focus:outline-none">
@@ -83,6 +109,7 @@ export default function Pipeline({ jobId, stages, rows, loading, canWrite, onOpe
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative w-64"><Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" /><Input className="h-9 pl-8" placeholder="Find in this pipeline…" value={q} onChange={(e) => setQ(e.target.value)} /></div>
           <DateFilter value={added} onChange={changeAdded} />
+          <NoteFilter mode={noteMode} text={noteQ} onMode={changeNoteMode} onText={changeNoteQ} />
           <select aria-label="Tag" value={tag} onChange={(e) => changeTag(e.target.value)} className={cx('h-8 max-w-56 rounded-lg border py-0 pl-3 pr-7 text-[13px] font-medium', tag ? 'border-brand-300 bg-brand-50 text-brand-700' : 'border-slate-200 bg-white text-slate-600')}>
             <option value="">Tag: any</option>
             {tag && !tagOptions.some(([x]) => x === tag) && <option value={tag}>Tag: {tag}</option>}
@@ -131,8 +158,9 @@ export default function Pipeline({ jobId, stages, rows, loading, canWrite, onOpe
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5"><span className="truncate text-sm font-medium text-slate-900">{r.candidates.full_name}</span><Verified email={r.candidates.email} phone={r.candidates.phone} /><SyncBadge status={r.sync_status} /></div>
                     <div className="truncate text-xs text-slate-500">{[r.candidates.current_position, r.candidates.current_organization].filter(Boolean).join(' · ') || '—'}</div>
+                    {noteOn && <NoteHits hits={hitsOf(r.candidate_id)} query={noteQ} className="mt-1.5 max-w-xl" />}
                   </div>
-                  
+                  <span className="hidden lg:block"><CallState r={r} /></span>
                   <span className="hidden w-20 text-right text-[11px] text-slate-400 sm:block">{ago(r.stage_updated_at)}</span>
                   <NextBtn r={r} />
                   <StageSelect r={r} />
@@ -144,7 +172,7 @@ export default function Pipeline({ jobId, stages, rows, loading, canWrite, onOpe
       ) : (
         <div className="flex min-h-0 flex-1 gap-4 overflow-x-auto overflow-y-hidden scroll-thin bg-slate-50 p-6">
           {[...(counts.get(null) ? [{ id: null as string | null, name: 'No stage' }] : []), ...stages.map((s) => ({ id: s.id as string | null, name: s.name }))].map((col) => {
-            const cr = narrowed.filter((r) => r.stage_id === col.id && match(r))
+            const cr = narrowed.filter((r) => r.stage_id === col.id && match(r)).sort(worklist)
             return (
               <div key={col.id ?? 'none'} onDragOver={(e) => { if (canWrite && col.id) { e.preventDefault(); setDragOver(col.id) } }} onDragLeave={() => setDragOver(null)}
                 onDrop={(e) => { e.preventDefault(); setDragOver(null); const id = e.dataTransfer.getData('text/jc'); if (id && col.id) moveTo([id], col.id) }}
@@ -154,6 +182,8 @@ export default function Pipeline({ jobId, stages, rows, loading, canWrite, onOpe
                   {cr.map((r) => (
                     <div key={r.id} draggable={canWrite} onDragStart={(e) => e.dataTransfer.setData('text/jc', r.id)} onClick={() => onOpen(r.candidate_id)} className="cursor-pointer rounded-lg border border-slate-200 bg-white p-2.5 shadow-sm hover:border-brand-500/50 hover:shadow">
                       <div className="flex items-center gap-2"><Avatar name={r.candidates.full_name} size={7} /><div className="min-w-0"><div className="flex items-center gap-1"><span className="truncate text-sm font-medium text-slate-900">{r.candidates.full_name}</span><Verified email={r.candidates.email} phone={r.candidates.phone} /></div><div className="truncate text-xs text-slate-500">{r.candidates.current_position || r.candidates.current_organization || '—'}</div></div></div>
+                      {noteOn && <NoteHits hits={hitsOf(r.candidate_id)} query={noteQ} className="mt-2" />}
+                      <div className="mt-2"><CallState r={r} /></div>
                       <div className="mt-2 flex items-center justify-between gap-1"><span className="text-[11px] text-slate-400">{ago(r.stage_updated_at)}</span><div className="flex items-center gap-1"><NextBtn r={r} /><StageSelect r={r} /></div></div>
                     </div>
                   ))}

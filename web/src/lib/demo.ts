@@ -202,6 +202,7 @@ const rpcs: Record<string, (a: any) => any> = {
     return n
   },
   location_options: locationOptions,
+  job_people_notes: (a) => jobCands.filter((j) => j.job_id === a.p_job).map((j) => ({ candidate_id: j.candidate_id, notes: noteHits(null, (id) => id === j.candidate_id) })).filter((x) => x.notes.length),
   job_note_hits: (a) => jobs.map((j) => ({ job_id: j.id, notes: noteHits(a.p_q, (_, id) => id === j.id).map((n) => ({ ...n, who: candidates.find((c) => c.id === n.c)?.full_name })) })).filter((x) => x.notes.length),
   candidate_tags: () => [{ tag: 'RecruitCRM', n: candidates.length }],
   dashboard: () => ({
