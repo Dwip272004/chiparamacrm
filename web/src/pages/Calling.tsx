@@ -5,8 +5,9 @@ import { Lock, Phone, Play, Plus, Search, Trash2 } from 'lucide-react'
 import { useCallList, useJobs, useMembers, useRpc } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { callBucket, claimOf, fmtDateTime, isWaiting, sortForCalling, statusMeta, type CallRow } from '../lib/calling'
-import { cx, isOpenStatus, isPendingStatus } from '../lib/util'
+import { cx, fmtDate, isOpenStatus, isPendingStatus } from '../lib/util'
 import HotStar from '../components/HotStar'
+import DateFilter, { ANY_DATE, inDateRange } from '../components/DateFilter'
 import { PickJobModal } from '../components/AssignModal'
 import { Avatar, Badge, Button, Card, Empty, Input, Modal, PageHeader, Segmented, Select, Spinner, useToast } from '../components/ui'
 
@@ -20,6 +21,8 @@ export default function Calling() {
   const list = useCallList(); const members = useMembers()
   const [view, setView] = useState<View>('queue')
   const [sp] = useSearchParams(); const [job, setJob] = useState(sp.get('job') ?? ''); const [limit, setLimit] = useState(200); const [lot, setLot] = useState(''); const [caller, setCaller] = useState(''); const [q, setQ] = useState('')
+  const [added, setAdded] = useState(ANY_DATE)
+  const addedToJob = (r: CallRow) => r.job_candidates.assigned_at ?? r.created_at
   const [delLot, setDelLot] = useState<null | { id: string; tag: string; n: number }>(null)
   const rows = list.data ?? []
   const cand = (r: CallRow) => r.job_candidates.candidates
@@ -72,12 +75,13 @@ export default function Calling() {
     if (job && r.job_candidates.job_id !== job) return false
     if (caller && r.call_assigned_to !== caller) return false
     if (lot && r.batch_id !== lot) return false
+    if (!inDateRange(addedToJob(r), added)) return false
     if (!q.trim()) return true
     const c = cand(r)
     return `${c.full_name} ${c.phone ?? ''} ${c.current_organization ?? ''} ${r.candidate_batches?.tag ?? ''}`.toLowerCase().includes(q.toLowerCase())
   }
-  const visible = useMemo(() => rows.filter((r) => match(r, view)).sort(sortForCalling), [rows, view, job, lot, caller, q, me]) // eslint-disable-line react-hooks/exhaustive-deps
-  const first = useMemo(() => rows.filter((r) => match(r, 'queue') && !isWaiting(r)).sort(sortForCalling)[0], [rows, job, lot, caller, q, me]) // eslint-disable-line react-hooks/exhaustive-deps
+  const visible = useMemo(() => rows.filter((r) => match(r, view)).sort(sortForCalling), [rows, view, job, lot, caller, q, added, me]) // eslint-disable-line react-hooks/exhaustive-deps
+  const first = useMemo(() => rows.filter((r) => match(r, 'queue') && !isWaiting(r)).sort(sortForCalling)[0], [rows, job, lot, caller, q, added, me]) // eslint-disable-line react-hooks/exhaustive-deps
   const qs = [job && `job=${job}`, lot && `lot=${lot}`].filter(Boolean).join('&')
   const open = (r: CallRow) => {
     if (!workable(r)) { toast(`${name(r.call_assigned_to)} already has this candidate`, 'err'); return }
@@ -108,6 +112,7 @@ export default function Calling() {
           <Select className="!h-9 !w-72" value={job} onChange={(e) => { setJob(e.target.value); setLot('') }}><option value="">All jobs</option>{jobGroups.map((g) => <optgroup key={g.label} label={`${g.label} jobs (${g.jobs.length})`}>{g.jobs.map((j) => <option key={j.id} value={j.id}>{j.label} ({j.n.toLocaleString()})</option>)}</optgroup>)}</Select>
           <Select className="!h-9 !w-56" value={lot} onChange={(e) => setLot(e.target.value)}><option value="">All lots</option>{lots.map((l) => <option key={l.id} value={l.id}>{job ? l.tag : `${l.code} · ${l.tag}`} ({l.n})</option>)}</Select>
           {isAdmin && <Select className="!h-9 !w-44" value={caller} onChange={(e) => setCaller(e.target.value)}><option value="">All callers</option>{callersInList.map((id) => <option key={id} value={id}>{name(id)}</option>)}</Select>}
+          <DateFilter value={added} onChange={setAdded} label="Added to job" />
           <div className="relative ml-auto w-64"><Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" /><Input className="pl-9" placeholder="Search name, phone, company, lot…" value={q} onChange={(e) => setQ(e.target.value)} /></div>
         </div>
         {isAdmin && lot && <div className="mt-3 flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-600"><span>Lot “{lots.find((l) => l.id === lot)?.tag}” · {lots.find((l) => l.id === lot)?.n} on the calling list</span>
@@ -127,7 +132,7 @@ export default function Calling() {
                   <td className="whitespace-nowrap pr-4 font-mono text-[13px] text-slate-700">{locked ? '••••••••' : c.phone ?? '—'}</td>
                   <td className="max-w-[200px] pr-4 text-xs"><span className="font-mono text-slate-500">{j?.job_code}</span> <span className="text-slate-700">{j?.name}</span></td>
                   <td className="pr-4">{r.candidate_batches ? <Badge>{r.candidate_batches.tag}</Badge> : <span className="text-slate-300">—</span>}</td>
-                  <td className="pr-4 text-xs text-slate-600">{r.job_candidates.stage_name ?? '—'}</td>
+                  <td className="pr-4 text-xs text-slate-600">{r.job_candidates.stage_name ?? '—'}<div className="mt-0.5 whitespace-nowrap text-[11px] text-slate-400">Added {fmtDate(addedToJob(r))}</div></td>
                   <td className="pr-4"><CallBadge status={r.call_status} />{r.call_status === 'call_back_later' && r.callback_at && <div className="mt-1 whitespace-nowrap text-[11px] text-sky-700">{fmtDateTime(r.callback_at)}</div>}</td>
                   <td className="pr-4 tabular-nums text-slate-600">{r.call_attempts}</td>
                   <td className="whitespace-nowrap pr-4 text-xs text-slate-500">{r.last_called_at ? fmtDateTime(r.last_called_at) : '—'}</td>

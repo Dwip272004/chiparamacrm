@@ -3,7 +3,7 @@ import { Check, Copy, Download, ExternalLink, FileText, Mail, MapPin, MessageSqu
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
 import { useCandidate, useCandidateAssignments, useCandidateEnrichment, useNotes, useRpc, useStages, useTasks, useWorkExperience } from '../lib/api'
-import { ago, fmtDate, money, place, cx } from '../lib/util'
+import { addedOn, ago, fmtDate, money, place, cx } from '../lib/util'
 import { Avatar, Badge, Button, Drawer, Modal, Select, Spinner, SyncBadge, Textarea, Verified, useToast } from './ui'
 import { Briefcase, Clock } from 'lucide-react'
 import CandidateForm from './CandidateForm'
@@ -61,6 +61,7 @@ export default function CandidateDrawer({ id, onClose }: { id: string | null; on
                   {place(c.data) && <Chip icon={MapPin}>{place(c.data)}</Chip>}
                   {c.data.experience_years != null && <Chip icon={Briefcase}>{c.data.experience_years} yrs</Chip>}
                   {c.data.notice_period && <Chip icon={Clock}>{c.data.notice_period}</Chip>}
+                  <Chip icon={Clock}>Added {fmtDate(addedOn(c.data))}</Chip>
                   <SyncBadge status={c.data.sync_status} />{c.data.off_limit && <Badge tone="red" dot>Off limit</Badge>}
                 </div>
               </div>
@@ -117,7 +118,7 @@ export default function CandidateDrawer({ id, onClose }: { id: string | null; on
                   <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm">
                     <D k="Experience" v={c.data.experience_years != null ? `${c.data.experience_years} yrs` : null} /><D k="Notice period" v={c.data.notice_period} />
                     <D k="Current salary" v={c.data.current_salary ? money(c.data.current_salary) : null} /><D k="Expected salary" v={c.data.expected_salary ? money(c.data.expected_salary) : null} />
-                    <D k="Source" v={c.data.source} /><D k="Last updated" v={ago(c.data.rc_updated_at)} />
+                    <D k="Source" v={c.data.source} /><D k="Added on" v={fmtDate(addedOn(c.data))} /><D k="Last updated" v={ago(c.data.rc_updated_at)} />
                   </dl>
                 </Card>
               </div>
@@ -196,7 +197,7 @@ function PipelineTab({ candidateId }: { candidateId: string }) {
         <div key={a.id} className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-3.5">
           <div className="min-w-0 flex-1">
             <Link to={`/jobs/${a.jobs.id}`} className="block truncate text-sm font-medium text-slate-900 hover:text-brand-700">{a.jobs.name}</Link>
-            <div className="text-xs text-slate-500">{[a.jobs.company_name, a.jobs.status].filter(Boolean).join(' · ')} · moved {ago(a.stage_updated_at)}</div>
+            <div className="text-xs text-slate-500">{[a.jobs.company_name, a.jobs.status].filter(Boolean).join(' · ')} · added {fmtDate(a.assigned_at ?? a.created_at)} · moved {ago(a.stage_updated_at)}</div>
           </div>
           <SyncBadge status={a.sync_status} />
           <StageSelect a={a} />

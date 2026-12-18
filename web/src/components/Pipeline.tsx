@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { ArrowRight, LayoutGrid, List, Search, X } from 'lucide-react'
 import { useJobPeopleNotes, useRpc, type BoardRow } from '../lib/api'
-import { ago, cx } from '../lib/util'
+import { ago, cx, fmtDate } from '../lib/util'
 import { statusMeta } from '../lib/calling'
 import { NoteFilter, NoteHits, type NoteMode } from './Notes'
 import type { Stage } from '../lib/types'
@@ -61,7 +61,7 @@ export default function Pipeline({ jobId, stages, rows, loading, canWrite, onOpe
   const rank = (r: BoardRow) => {
     const o = r.outreach
     if (o && o.call_status !== 'not_called') return 2
-    return Number((!!o && [o.sms_status, o.email_status, o.linkedin_status].some((x) => x !== 'not_started')) || (order.get(r.stage_id ?? '') ?? 0) > 0 || notes.has(r.candidate_id))
+    return Number((!!o && [o.rcs_status, o.email_status, o.linkedin_status].some((x) => x !== 'not_started')) || (order.get(r.stage_id ?? '') ?? 0) > 0 || notes.has(r.candidate_id))
   }
   const worklist = (a: BoardRow, b: BoardRow) => rank(a) - rank(b)
     || Number(!a.candidates.phone) - Number(!b.candidates.phone)
@@ -84,6 +84,7 @@ export default function Pipeline({ jobId, stages, rows, loading, canWrite, onOpe
   const nextOf = (id: string | null) => { const i = order.get(id ?? ''); if (i == null) return stages[0]; if (/^(closed|rejected|absconding)$/i.test(name(id))) return undefined; const n = stages[i + 1]; return n && !/^(rejected|absconding)$/i.test(n.name) ? n : undefined }
   const toggle = (id: string) => setSel((s) => { const n = new Set(s); n.has(id) ? n.delete(id) : n.add(id); return n })
 
+  const addedToJob = (r: BoardRow) => fmtDate(r.assigned_at ?? r.created_at)
   const CallState = ({ r }: { r: BoardRow }) => {
     const m = statusMeta('call', r.outreach?.call_status ?? 'not_called')
     return m ? <Badge tone={m.tone} dot>{m.label}</Badge> : null
@@ -161,7 +162,7 @@ export default function Pipeline({ jobId, stages, rows, loading, canWrite, onOpe
                     {noteOn && <NoteHits hits={hitsOf(r.candidate_id)} query={noteQ} className="mt-1.5 max-w-xl" />}
                   </div>
                   <span className="hidden lg:block"><CallState r={r} /></span>
-                  <span className="hidden w-20 text-right text-[11px] text-slate-400 sm:block">{ago(r.stage_updated_at)}</span>
+                  <span className="hidden w-28 shrink-0 text-right text-[11px] leading-4 text-slate-500 sm:block" title="Date added to this job, and last stage change"><span className="block">Added {addedToJob(r)}</span><span className="block text-slate-400">moved {ago(r.stage_updated_at)}</span></span>
                   <NextBtn r={r} />
                   <StageSelect r={r} />
                 </div>
@@ -183,7 +184,7 @@ export default function Pipeline({ jobId, stages, rows, loading, canWrite, onOpe
                     <div key={r.id} draggable={canWrite} onDragStart={(e) => e.dataTransfer.setData('text/jc', r.id)} onClick={() => onOpen(r.candidate_id)} className="cursor-pointer rounded-lg border border-slate-200 bg-white p-2.5 shadow-sm hover:border-brand-500/50 hover:shadow">
                       <div className="flex items-center gap-2"><Avatar name={r.candidates.full_name} size={7} /><div className="min-w-0"><div className="flex items-center gap-1"><span className="truncate text-sm font-medium text-slate-900">{r.candidates.full_name}</span><Verified email={r.candidates.email} phone={r.candidates.phone} /></div><div className="truncate text-xs text-slate-500">{r.candidates.current_position || r.candidates.current_organization || '—'}</div></div></div>
                       {noteOn && <NoteHits hits={hitsOf(r.candidate_id)} query={noteQ} className="mt-2" />}
-                      <div className="mt-2"><CallState r={r} /></div>
+                      <div className="mt-2 flex items-center justify-between gap-2"><CallState r={r} /><span className="text-[11px] text-slate-500">Added {addedToJob(r)}</span></div>
                       <div className="mt-2 flex items-center justify-between gap-1"><span className="text-[11px] text-slate-400">{ago(r.stage_updated_at)}</span><div className="flex items-center gap-1"><NextBtn r={r} /><StageSelect r={r} /></div></div>
                     </div>
                   ))}

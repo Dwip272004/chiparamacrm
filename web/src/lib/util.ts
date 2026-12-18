@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 export const cx = (...a: (string | false | null | undefined)[]) => a.filter(Boolean).join(' ')
 export const fmtDate = (d?: string | null) => (d ? new Date(d).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '—')
+/** When the record was first added. Imports keep the original RecruitCRM date; a few of those are blank 1970 values. */
+export const addedOn = (c: { rc_created_at?: string | null; created_at?: string | null }) => (c.rc_created_at && c.rc_created_at > '2000' ? c.rc_created_at : c.created_at)
 export function ago(d?: string | null) {
   if (!d) return '—'
   const s = (Date.now() - new Date(d).getTime()) / 1000

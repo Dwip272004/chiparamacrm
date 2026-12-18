@@ -17,6 +17,14 @@ export function inDateRange(iso: string | null | undefined, r: DateRange) {
   return d >= daysAgo(r.preset === 'today' ? 0 : Number(r.preset) - 1)
 }
 
+// The same range as timestamps, for filtering in the database: from the first day's midnight up to, not including, the day after the last.
+export function dateBounds(r: DateRange): { from?: string; before?: string } {
+  if (!isDateSet(r)) return {}
+  const at = (d: string, plus = 0) => { const x = new Date(`${d}T00:00:00`); x.setDate(x.getDate() + plus); return x.toISOString() }
+  if (r.preset === 'custom') return { from: r.from ? at(r.from) : undefined, before: r.to ? at(r.to, 1) : undefined }
+  return { from: at(daysAgo(r.preset === 'today' ? 0 : Number(r.preset) - 1)) }
+}
+
 export default function DateFilter({ value, onChange, label = 'Date added' }: { value: DateRange; onChange: (v: DateRange) => void; label?: string }) {
   const box = cx('h-8 rounded-lg border py-0 text-[13px] font-medium', isDateSet(value) ? 'border-brand-300 bg-brand-50 text-brand-700' : 'border-slate-200 bg-white text-slate-600')
   return (

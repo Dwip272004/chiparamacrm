@@ -8,7 +8,7 @@ export const keys = {
 }
 
 import { compileBool, isBooleanQuery } from './boolean'
-export interface SearchArgs { q?: string; city?: string; skill?: string; excludeJob?: string; limit?: number; offset?: number; contact?: string; hasSkills?: string; hasResume?: string; hasLinkedin?: string; hasEmail?: string; hasPhone?: string; stage?: string; place?: string; skillExact?: string; tag?: string; hasNote?: string; noteQ?: string }
+export interface SearchArgs { q?: string; city?: string; skill?: string; excludeJob?: string; limit?: number; offset?: number; contact?: string; hasSkills?: string; hasResume?: string; hasLinkedin?: string; hasEmail?: string; hasPhone?: string; stage?: string; place?: string; skillExact?: string; tag?: string; hasNote?: string; noteQ?: string; addedFrom?: string; addedBefore?: string }
 export function useCandidateSearch(a: SearchArgs, enabled = true) {
   return useQuery({
     queryKey: [...keys.cands, a], enabled, placeholderData: (p) => p,
@@ -16,6 +16,7 @@ export function useCandidateSearch(a: SearchArgs, enabled = true) {
       p_q: a.q && !isBooleanQuery(a.q) ? a.q : null, p_q_rpn: a.q && isBooleanQuery(a.q) ? compileBool(a.q) : null, p_city: a.city || null, p_skill_rpn: compileBool(a.skill), p_exclude_job: a.excludeJob || null, p_limit: a.limit ?? 50, p_offset: a.offset ?? 0,
       p_contact: a.contact || null, p_has_skills: a.hasSkills || null, p_has_resume: a.hasResume || null, p_has_linkedin: a.hasLinkedin || null, p_has_email: a.hasEmail || null, p_has_phone: a.hasPhone || null,
       p_stage: a.stage || null, p_place: a.place || null, p_skill_exact: a.skillExact || null, p_tag: a.tag || null, p_has_note: a.hasNote || null, p_note_q: a.noteQ?.trim() || null,
+      p_added_from: a.addedFrom ?? null, p_added_before: a.addedBefore ?? null,
     })),
   })
 }
@@ -71,7 +72,7 @@ export const useJobs = () => useQuery({
 export const useJob = (id?: string) => useQuery({ queryKey: keys.job(id ?? ''), enabled: !!id, queryFn: () => unwrap<Job>(supabase.from('jobs').select('*').eq('id', id!).single()) })
 export interface BoardRow extends JobCandidate {
   candidates: CandidateRow & { tags?: string[] | null }
-  outreach?: { call_status: string; sms_status: string; email_status: string; linkedin_status: string } | null
+  outreach?: { call_status: string; rcs_status: string; email_status: string; linkedin_status: string } | null
 }
 /** every note on the people in one job */
 export const useJobPeopleNotes = (jobId: string) => useQuery({
@@ -80,7 +81,7 @@ export const useJobPeopleNotes = (jobId: string) => useQuery({
 })
 export const useBoard = (jobId?: string) => useQuery({
   queryKey: ['board', jobId], enabled: !!jobId,
-  queryFn: () => unwrap<BoardRow[]>(supabase.from('job_candidates').select('*, candidates(id,full_name,email,phone,current_position,current_organization,city,state,country,skills,experience_years,rc_updated_at,sync_status,off_limit,tags), outreach(call_status,sms_status,email_status,linkedin_status)').eq('job_id', jobId!).limit(2000)),
+  queryFn: () => unwrap<BoardRow[]>(supabase.from('job_candidates').select('*, candidates(id,full_name,email,phone,current_position,current_organization,city,state,country,skills,experience_years,rc_updated_at,sync_status,off_limit,tags), outreach(call_status,rcs_status,email_status,linkedin_status)').eq('job_id', jobId!).limit(2000)),
 })
 export interface JobStat { job_id: string; total: number; last_move: string | null; stale: number; stages: { name: string; n: number }[]; people: { id: string; name: string }[] }
 export const useJobStats = () => useQuery({
@@ -170,7 +171,7 @@ export const useChatUnread = () => useQuery({ queryKey: ['chat-unread'], queryFn
 
 // ---------- Calling (merged from the calling software) ----------
 import type { CallRow, OutreachActivity } from './calling'
-const CALL_SELECT = '*, job_candidates(id,job_id,candidate_id,stage_name,candidates(id,full_name,email,alt_email,phone,phone_2,phone_3,linkedin_url,recruiter_profile_url,current_position,current_organization,city,state,country,experience_years,open_to_work,skills),jobs(id)), candidate_batches(id,tag)'
+const CALL_SELECT = '*, job_candidates(id,job_id,candidate_id,stage_name,assigned_at,created_at,candidates(id,full_name,email,alt_email,phone,phone_2,phone_3,linkedin_url,recruiter_profile_url,current_position,current_organization,city,state,country,experience_years,open_to_work,skills,created_at,rc_created_at),jobs(id)), candidate_batches(id,tag)'
 const CALL_JOB_SELECT = 'id,job_code,name,company_name,city,country,work_mode,employment_type,experience,compensation,openings,skills,summary,responsibilities,requirements,description'
 async function fetchAllRows<T>(build: () => { range: (a: number, b: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }> }): Promise<T[]> {
   const size = 1000; let from = 0; let all: T[] = []

@@ -3,7 +3,7 @@ import { ChevronLeft, ChevronRight, FileText, FileUp, Mail, Phone, Plus, Search,
 import { useSearchParams } from 'react-router-dom'
 import { useCandidateSearch, useCandidateTags } from '../lib/api'
 import { useAuth } from '../lib/auth'
-import { ago, cx, place, useDebounced } from '../lib/util'
+import { ago, cx, fmtDate, place, useDebounced } from '../lib/util'
 import { Avatar, Badge, Button, Card, Empty, Input, PageHeader, Spinner, SyncBadge, Verified } from '../components/ui'
 import { useShell } from '../components/Shell'
 import { PickJobModal } from '../components/AssignModal'
@@ -11,6 +11,7 @@ import CallButton from '../components/CallButton'
 import ImportCandidates from '../components/ImportCandidates'
 import HotStar from '../components/HotStar'
 import LocationFilter from '../components/LocationFilter'
+import DateFilter, { ANY_DATE, dateBounds, isDateSet } from '../components/DateFilter'
 import { NoteFilter, NoteHits, type NoteMode } from '../components/Notes'
 
 const PAGE = 50
@@ -26,11 +27,12 @@ export default function Candidates() {
   const [contact, setContact] = useState(''); const [hasEmail, setHasEmail] = useState(''); const [hasPhone, setHasPhone] = useState(''); const [hasSkills, setHasSkills] = useState(''); const [hasResume, setHasResume] = useState(''); const [hasLinkedin, setHasLinkedin] = useState('')
   const [noteMode, setNoteMode] = useState<NoteMode>(''); const [noteQ, setNoteQ] = useState(''); const dn = useDebounced(noteQ, 300)
   const [page, setPage] = useState(0); const [sel, setSel] = useState<Set<string>>(new Set()); const [cursor, setCursor] = useState(-1)
+  const [added, setAdded] = useState(ANY_DATE); const bounds = dateBounds(added)
   const [pick, setPick] = useState<null | 'add' | 'call'>(null); const [imp, setImp] = useState(false); const [more, setMore] = useState(false)
   const dq = useDebounced(q, 250), ds = useDebounced(skill, 300)
-  useEffect(() => { setPage(0); setCursor(-1) }, [dq, ds, contact, hasEmail, hasPhone, hasSkills, hasResume, hasLinkedin, stage, locExact, skillExact, tag, noteMode, dn])
-  const res = useCandidateSearch({ q: dq, skill: ds, contact, hasEmail, hasPhone, hasSkills, hasResume, hasLinkedin, stage, place: locExact, skillExact, tag, hasNote: noteMode, noteQ: dn, limit: PAGE, offset: page * PAGE })
-  const filtered = !!(noteMode || dn || tag || dq || ds || stage || locExact || skillExact || contact || hasEmail || hasPhone || hasSkills || hasResume || hasLinkedin)
+  useEffect(() => { setPage(0); setCursor(-1) }, [dq, ds, contact, hasEmail, hasPhone, hasSkills, hasResume, hasLinkedin, stage, locExact, skillExact, tag, noteMode, dn, added])
+  const res = useCandidateSearch({ q: dq, skill: ds, contact, hasEmail, hasPhone, hasSkills, hasResume, hasLinkedin, stage, place: locExact, skillExact, tag, hasNote: noteMode, noteQ: dn, addedFrom: bounds.from, addedBefore: bounds.before, limit: PAGE, offset: page * PAGE })
+  const filtered = !!(isDateSet(added) || noteMode || dn || tag || dq || ds || stage || locExact || skillExact || contact || hasEmail || hasPhone || hasSkills || hasResume || hasLinkedin)
   const rows = res.data?.rows ?? []; const total = res.data?.total ?? 0
 
   useEffect(() => {
@@ -48,7 +50,7 @@ export default function Candidates() {
   const allOnPage = rows.length > 0 && rows.every((r) => sel.has(r.id))
 
   const activeMore = [hasEmail, hasPhone, hasSkills, hasResume, hasLinkedin].filter(Boolean).length
-  const clearAll = () => { setQ(''); setSkill(''); setContact(''); setHasEmail(''); setHasPhone(''); setHasSkills(''); setHasResume(''); setHasLinkedin(''); setStage(''); setLocExact(''); setSkillExact(''); setTag(''); setNoteMode(''); setNoteQ('') }
+  const clearAll = () => { setQ(''); setSkill(''); setContact(''); setHasEmail(''); setHasPhone(''); setHasSkills(''); setHasResume(''); setHasLinkedin(''); setStage(''); setLocExact(''); setSkillExact(''); setTag(''); setNoteMode(''); setNoteQ(''); setAdded(ANY_DATE) }
   const Dot = ({ on, icon: Icon, label }: { on: boolean; icon: typeof Mail; label: string }) => (
     <span title={`${label}: ${on ? 'yes' : 'missing'}`} className={cx('flex h-6 w-6 items-center justify-center rounded-md', on ? 'bg-brand-50 text-brand-600' : 'bg-slate-50 text-slate-300')}><Icon className="h-3.5 w-3.5" /></span>
   )
@@ -82,6 +84,7 @@ export default function Candidates() {
             {tag && !tags.data?.some((t) => t.tag === tag) && <option value={tag}>Tag: {tag}</option>}
             {tags.data?.map((t) => <option key={t.tag} value={t.tag}>Tag: {t.tag} ({t.n.toLocaleString()})</option>)}
           </select>
+          <DateFilter value={added} onChange={setAdded} />
           <NoteFilter mode={noteMode} text={noteQ} onMode={setNoteMode} onText={setNoteQ} />
           <button onClick={() => setMore(!more)} className={cx('inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-[13px] font-medium transition', more || activeMore ? 'border-brand-300 bg-brand-50 text-brand-700' : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300')}>
             <SlidersHorizontal className="h-3.5 w-3.5" />More filters{activeMore > 0 && <span className="rounded-full bg-brand-600 px-1.5 text-[10px] font-semibold text-white">{activeMore}</span>}</button>
@@ -105,7 +108,7 @@ export default function Candidates() {
           <thead>
             <tr className="sticky top-0 z-10 border-b border-slate-200/80 bg-slate-50/95 text-left text-[11px] font-semibold uppercase tracking-wider text-slate-500 backdrop-blur">
               <th className="w-12 rounded-tl-xl px-4 py-3"><input type="checkbox" checked={allOnPage} onChange={() => setSel(allOnPage ? new Set() : new Set(rows.map((r) => r.id)))} className="h-4 w-4 rounded accent-[#4f46e5]" /></th>
-              <th className="py-3">Candidate</th><th>Current role</th><th>Location</th><th>Skills</th><th>Contact</th><th className="rounded-tr-xl pr-5 text-right">Updated</th>
+              <th className="py-3">Candidate</th><th>Current role</th><th>Location</th><th>Skills</th><th>Contact</th><th className="pr-4">Added</th><th className="rounded-tr-xl pr-5 text-right">Updated</th>
             </tr>
           </thead>
           <tbody>
@@ -121,6 +124,7 @@ export default function Candidates() {
                 <td className="pr-4 text-slate-600">{c.location || place(c) || '—'}</td>
                 <td className="max-w-[240px] pr-4"><div className="flex flex-wrap gap-1">{c.skills.slice(0, 3).map((s) => <Badge key={s}>{s}</Badge>)}{c.skills.length > 3 && <span className="self-center text-xs text-slate-400">+{c.skills.length - 3}</span>}{!c.skills.length && <span className="text-xs text-slate-300">No skills</span>}</div></td>
                 <td className="pr-4"><div className="flex gap-1"><Dot on={!!c.email} icon={Mail} label="Email" /><Dot on={!!c.phone} icon={Phone} label="Phone" /><Dot on={!!c.has_resume} icon={FileText} label="Resume" />{canWrite && c.phone && <CallButton candidateId={c.id} compact />}</div></td>
+                <td className="whitespace-nowrap pr-4 text-xs text-slate-600">{fmtDate(c.added_at)}</td>
                 <td className="whitespace-nowrap pr-5 text-right text-xs text-slate-500">{ago(c.rc_updated_at)}</td>
               </tr>
             ))}

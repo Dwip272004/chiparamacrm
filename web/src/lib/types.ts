@@ -4,6 +4,9 @@ export interface NoteHit { source: string; body: string; at: string | null; who?
 export interface CandidateRow {
   /** matching notes, only when filtering by notes */
   note_hits?: NoteHit[] | null
+  /** date first added to the database (from search results) */
+  added_at?: string | null
+  created_at?: string; rc_created_at?: string | null
   /** standard "City, State, Country" name */
   location?: string | null
   id: string; full_name: string; email: string | null; phone: string | null; current_position: string | null

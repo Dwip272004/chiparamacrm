@@ -6,7 +6,7 @@ import { useCallList, useMembers, useOutreachActivity } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { supabase, unwrap } from '../lib/supabase'
 import { CALL_OUTCOMES, CHANNELS, callBucket, claimOf, fmtDateTime, isWaiting, sortForCalling, statusMeta, type CallRow } from '../lib/calling'
-import { cx } from '../lib/util'
+import { addedOn, cx, fmtDate } from '../lib/util'
 import PersonJobs from '../components/PersonJobs'
 import HotStar from '../components/HotStar'
 import { Avatar, Badge, Button, Card, Empty, Spinner, Textarea, Input, useToast } from '../components/ui'
@@ -150,6 +150,8 @@ function Profile({ row, pos, total, upNext, nextId, prevId, onGo, onSaved }: { r
                 {[c.city && [c.city, c.country].filter(Boolean).join(', '), c.experience_years != null && `${c.experience_years} yrs experience`].filter(Boolean).map((t) => <Badge key={t as string}>{t as string}</Badge>)}
                 {c.open_to_work === true && <Badge tone="green" dot>Open to work</Badge>}{c.open_to_work === false && <Badge>Not open to work</Badge>}
                 {row.candidate_batches && <Badge tone="brand">Lot: {row.candidate_batches.tag}</Badge>}
+                <Badge>Added {fmtDate(addedOn(c))}</Badge>
+                <Badge>On this job since {fmtDate(row.job_candidates.assigned_at ?? row.created_at)}</Badge>
               </div>
             </div>
             <div className="space-y-1.5 text-right text-xs text-slate-500">

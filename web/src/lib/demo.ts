@@ -174,6 +174,8 @@ function search(a: any) {
     if (a.p_contact === 'partial' && e === p) return false
     if (a.p_contact === 'none' && (e || p)) return false
     for (const [k, f] of [['p_has_email', e], ['p_has_phone', p], ['p_has_skills', c.skills.length > 0], ['p_has_resume', c.has_resume], ['p_has_linkedin', c.has_linkedin]] as const) { if (a[k] === 'with' && !f) return false; if (a[k] === 'without' && f) return false }
+    const added = (c as any).rc_created_at
+    if ((a.p_added_from && added < a.p_added_from) || (a.p_added_before && added >= a.p_added_before)) return false
     if (a.p_note_q && !noteHits(a.p_note_q, (id) => id === c.id).length) return false
     if (a.p_has_note && (a.p_has_note === 'with') !== noteHits(null, (id) => id === c.id).length > 0) return false
     if (a.p_stage && !jobCands.some((j) => j.candidate_id === c.id && j.stage_name.toLowerCase() === a.p_stage.toLowerCase())) return false
@@ -185,7 +187,7 @@ function search(a: any) {
   }).sort((x, y) => +new Date(y.rc_updated_at) - +new Date(x.rc_updated_at))
   const total = rows.length; rows = rows.slice(a.p_offset ?? 0, (a.p_offset ?? 0) + (a.p_limit ?? 50))
   if (a.p_note_q || a.p_has_note === 'with') rows = rows.map((c) => ({ ...c, note_hits: noteHits(a.p_note_q, (id) => id === c.id) }))
-  return { total, rows }
+  return { total, rows: rows.map((c: any) => ({ ...c, added_at: c.rc_created_at })) }
 }
 const topBy = (f: (c: any) => string[], n: number, key: string) => { const m = new Map<string, number>(); candidates.forEach((c) => new Set(f(c)).forEach((v) => m.set(v, (m.get(v) ?? 0) + 1))); return [...m].sort((a, b) => b[1] - a[1]).slice(0, n).map(([k, v]) => ({ [key]: k, n: v })) }
 const series = (f: (d: number) => number) => Array.from({ length: 14 }, (_, i) => ({ d: new Date(Date.now() - (13 - i) * day).toISOString().slice(0, 10), n: f(i) }))

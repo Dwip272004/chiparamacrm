@@ -37,7 +37,7 @@ export interface CallRow {
   job_candidate_id: string; batch_id: string | null
   rcs_status: string; email_status: string; linkedin_status: string; call_status: string
   call_assigned_to: string | null; call_attempts: number; last_called_at: string | null; call_notes: string | null; interview_at: string | null; callback_at?: string | null; claimed_at?: string | null; created_at: string; updated_at: string
-  job_candidates: { id: string; job_id: string; candidate_id: string; stage_name: string | null; candidates: Candidate & { phone_2?: string | null; phone_3?: string | null; alt_email?: string | null; recruiter_profile_url?: string | null; open_to_work?: boolean | null }; jobs: CallJob | null }
+  job_candidates: { id: string; job_id: string; candidate_id: string; stage_name: string | null; assigned_at?: string | null; created_at?: string; candidates: Candidate & { phone_2?: string | null; phone_3?: string | null; alt_email?: string | null; recruiter_profile_url?: string | null; open_to_work?: boolean | null }; jobs: CallJob | null }
   candidate_batches: { id: string; tag: string } | null
 }
 export interface OutreachActivity { id: string; job_candidate_id: string; channel: string; from_status: string | null; to_status: string | null; note: string | null; actor_name: string | null; created_at: string }
